@@ -4,7 +4,6 @@
 
 DOTFILES_DIR := $(HOME)/.config/dotfiles
 APPS_DIR     := $(HOME)/Apps
-
 OMZ_INSTALL_URL    := https://raw.githubusercontent.com/ohmyzsh/ohmyzsh/master/tools/install.sh
 POWERLEVEL10K_REPO := https://github.com/romkatv/powerlevel10k.git
 DCO_REPO           := https://github.com/devemio/docker-color-output.git
