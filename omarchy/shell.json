@@ -1,7 +1,8 @@
 {
   "bar": {
     "layout": {
-      "center": [
+      "center": [],
+      "left": [
         {
           "id": "omarchy.clock",
           "format": "HH:mm ddd dd.MM.yy",
@@ -27,12 +28,10 @@
           "type": "command"
         }
       ],
-      "left": [
+      "right": [
         {
           "id": "omarchy.indicators"
-        }
-      ],
-      "right": [
+        },
         {
           "exec": "~/.config/dotfiles/omarchy/scripts/vpn.js status",
           "fontSize": 14,

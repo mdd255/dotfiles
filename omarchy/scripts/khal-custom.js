@@ -3,8 +3,8 @@
 const { formatEventTitle } = require('./calendar-utils');
 const { execSync } = require('node:child_process');
 
-const MAX_EVENT_LEN = 24;
-const MAX_TOTAL_LEN = 40;
+const MAX_EVENT_LEN = 60;
+const MAX_TOTAL_LEN = 200;
 const SEP = '   ';
 
 function main() {
@@ -20,9 +20,7 @@ function main() {
         const sep = line.indexOf(':::');
         const eventText = line.slice(sep + 3).trim();
         const title = formatEventTitle(eventText);
-        return title.length > MAX_EVENT_LEN
-          ? `${title.slice(0, MAX_EVENT_LEN - 1)}…`
-          : title;
+        return title.length > MAX_EVENT_LEN ? `${title.slice(0, MAX_EVENT_LEN - 1)}…` : title;
       })
       .filter(Boolean);
 

@@ -26,7 +26,7 @@ endef
 
 .PHONY: help install install-packs install-dco \
 	setup-docker install-zsh setup-nvim setup-omarchy \
-	setup-tools setup-chromium setup-keyboard setup-sddm update-vimium
+	setup-tools setup-commitlint setup-chromium setup-keyboard setup-sddm update-vimium
 
 help: ## Show this help message
 	@awk 'BEGIN {FS = ":.*?## "} /^[a-zA-Z_-]+:.*?## / {printf "  %-15s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -77,6 +77,10 @@ setup-omarchy: ## Link Omarchy shell and Hyprland configs
 	$(call link,$(DOTFILES_DIR)/omarchy/hypr,~/.config/hypr)
 	$(call link,$(DOTFILES_DIR)/omarchy/branding,~/.config/omarchy/branding)
 
+setup-commitlint: ## Install global commitlint and link its config
+	mise exec node -- npm install -g @commitlint/cli @commitlint/config-conventional
+	$(call link,$(DOTFILES_DIR)/commitlint/.commitlintrc.yml,~/.commitlintrc.yml)
+
 setup-tools: ## Link wezterm, kitty, zathura and Claude configs
 	$(call link,$(DOTFILES_DIR)/.wezterm.lua,~/.wezterm.lua)
 	$(call link,$(DOTFILES_DIR)/xkb/colemak-ext.xkb,~/.config/xkb/symbols/colemak-ext.xkb)
@@ -104,4 +108,4 @@ setup-sddm: ## Make the SDDM login screen read the dotfiles monitors.lua
 update-vimium: ## Update vimium configuration
 	node $(DOTFILES_DIR)/vimium/update-config
 
-install: install-packs install-dco install-zsh setup-docker setup-nvim setup-omarchy setup-tools setup-chromium setup-keyboard setup-sddm update-vimium
+install: install-packs install-dco install-zsh setup-docker setup-nvim setup-omarchy setup-tools setup-commitlint setup-chromium setup-keyboard setup-sddm update-vimium

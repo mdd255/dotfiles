@@ -94,17 +94,16 @@ function formatEventTitle(title) {
     .replaceAll('-', '')
     .replaceAll('&', '&amp;')
     .replaceAll(/\(.*\)/g, '')
-    .replaceAll(/\[.*\]/g, '')
+    .replaceAll(/\[.*\]/g, '');
 
   // specific formats
   return formatedTitle
     .replaceAll('Alpha Bravo Development', '')
     .replaceAll('Innovative Roofing', 'IRI')
     .replaceAll('Bor project', 'BOR')
-    .replaceAll('AcceleratorApp', 'AA')
     .replaceAll(/Arise\s?Trucking/g, 'AT')
-    .replaceAll('Pod LMS', '');
-
+    .replaceAll(/Araise\s?Trucking/g, 'AT')
+    .replace(/\s+/g, ' ');
 }
 
 module.exports = { formatEventTitle, generateCalendar, extractEventLines };
