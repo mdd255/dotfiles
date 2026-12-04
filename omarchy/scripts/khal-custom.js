@@ -4,7 +4,7 @@ const { formatEventTitle } = require('./calendar-utils');
 const { execSync } = require('node:child_process');
 
 const MAX_EVENT_LEN = 60;
-const MAX_TOTAL_LEN = 200;
+const MAX_TOTAL_LEN = 170;
 const SEP = '   ';
 
 function main() {
