@@ -2,30 +2,32 @@
   "bar": {
     "layout": {
       "center": [],
+      "centerBegin": [],
+      "centerEnd": [],
       "left": [
         {
-          "id": "omarchy.clock",
           "format": "HH:mm ddd dd.MM.yy",
+          "id": "omarchy.clock",
           "interval": 60
         },
         {
           "exec": "~/.config/dotfiles/omarchy/scripts/world-clock.js NYC=America/New_York",
           "fontSize": 14,
           "horizontalMargin": 8,
-          "verticalPadding": 4,
           "id": "world-clock",
           "interval": 60,
-          "type": "command"
+          "type": "command",
+          "verticalPadding": 4
         },
         {
           "exec": "~/.config/dotfiles/omarchy/scripts/khal-custom.js",
           "fontSize": 14,
           "horizontalMargin": 8,
-          "verticalPadding": 4,
           "id": "events",
           "interval": 60,
           "onClick": "~/.config/dotfiles/omarchy/scripts/khal-view.js",
-          "type": "command"
+          "type": "command",
+          "verticalPadding": 4
         }
       ],
       "right": [
@@ -64,18 +66,11 @@
           "id": "omarchy.monitor"
         }
       ],
-      "tray": [],
-      "centerBegin": [],
-      "centerEnd": []
+      "tray": []
     },
     "position": "top",
     "transparent": false
   },
-  "idle": {
-    "lock": 1200,
-    "screensaver": 900
-  },
-  "version": 1,
   "disabledPlugins": [
     "omarchy.emojis",
     "omarchy.elsewhen",
@@ -87,5 +82,14 @@
     "omarchy.wifiqr",
     "omarchy.remote-session"
   ],
-  "plugins": []
+  "dock": {
+    "background": "glassy",
+    "visibility": "off"
+  },
+  "idle": {
+    "lock": 1200,
+    "screensaver": 900
+  },
+  "plugins": [],
+  "version": 1
 }

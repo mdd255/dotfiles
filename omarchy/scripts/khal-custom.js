@@ -3,8 +3,8 @@
 const { formatEventTitle } = require('./calendar-utils');
 const { execSync } = require('node:child_process');
 
-const MAX_EVENT_LEN = 60;
-const MAX_TOTAL_LEN = 170;
+const MAX_EVENT_LEN = 22;
+const MAX_TOTAL_LEN = 50;
 const SEP = '   ';
 
 function main() {
@@ -28,9 +28,12 @@ function main() {
     const shown = [];
     let len = 0;
 
-    for (const ev of unique) {
+    for (let i = 0; i < unique.length; i++) {
+      const ev = unique[i];
       const add = ev.length + (shown.length ? SEP.length : 0);
-      if (shown.length && len + add > MAX_TOTAL_LEN) break;
+      const left = unique.length - i - 1;
+      const reserve = left > 0 ? SEP.length + 1 + String(left).length : 0;
+      if (shown.length && len + add + reserve > MAX_TOTAL_LEN) break;
       shown.push(ev);
       len += add;
     }
