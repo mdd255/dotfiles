@@ -2,6 +2,7 @@
 // Usage: browser.js [url...]
 //   Pick a profile of the default (Chromium-family) browser via omarchy menu, then launch it.
 //   Non-Chromium default browser: launch it as-is, no picker.
+//   Browser running with no window (background process): kill it, then launch fresh.
 const { spawn, spawnSync } = require('node:child_process');
 const { existsSync, readFileSync, writeFileSync } = require('node:fs');
 const { homedir } = require('node:os');
@@ -153,13 +154,43 @@ function main() {
 
   const addr = readState()[`${path.basename(cmd[0])}:${profile.id}`];
 
-  if (!urls.length && addr && clients().some(c => c.address === addr)) {
+  const cls = path.basename(cmd[0]).split('-')[0];
+  const isLive = c => c.address === addr && c.class.toLowerCase().includes(cls);
+
+  // Recorded window must still exist and still be a browser (addresses get reused).
+  if (!urls.length && addr && clients().some(isLive)) {
     spawnSync('hyprctl', ['dispatch', `hl.dsp.focus({ window = "address:${addr}" })`]);
 
     return;
   }
 
+  killBackground(cmd);
   launchTracked(cmd, profile, urls);
+}
+
+// Chromium keeps running with no window ("continue running background apps"), so a new
+// launch only joins that hidden process. Kill it first when no browser window exists.
+function killBackground(cmd) {
+  const base = path.basename(cmd[0]);
+  const cls = base.split('-')[0];
+  if (clients().some(c => c.class.toLowerCase().includes(cls))) return;
+
+  const names = new Set([base, base.replace(/-stable$/, ''), cls]);
+  if (cls === 'google') names.add('chrome');
+
+  const alive = () => [...names].some(n => spawnSync('pgrep', ['-x', n]).status === 0);
+  if (!alive()) return;
+
+  // SIGTERM shuts down slowly; a launch during shutdown hands off to the dying process
+  // and no window appears. Wait for exit, then SIGKILL stragglers.
+  for (const n of names) spawnSync('pkill', ['-x', n]);
+
+  for (let i = 0; i < 30 && alive(); i++) sleep(0.1);
+
+  if (alive()) {
+    for (const n of names) spawnSync('pkill', ['-9', '-x', n]);
+    sleep(0.3);
+  }
 }
 
 main();

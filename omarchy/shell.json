@@ -42,7 +42,7 @@
           "type": "command"
         },
         {
-          "exec": "fcitx5-remote -n | sed -E 's/^bamboo.*/\uf52a/; s/^keyboard-.*/\uf456/'",
+          "exec": "fcitx5-remote -n | sed -E 's/^bamboo.*//; s/^keyboard-.*//'",
           "id": "input-method",
           "interval": 3,
           "onClick": "~/.config/dotfiles/omarchy/scripts/fcit5-custom.js",
@@ -59,9 +59,6 @@
         },
         {
           "id": "omarchy.power"
-        },
-        {
-          "id": "superwhisper.panel"
         },
         {
           "id": "omarchy.monitor"

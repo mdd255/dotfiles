@@ -37,9 +37,7 @@ function status() {
   const name = running();
 
   if (!name) {
-    console.log(
-      JSON.stringify({ text: '󰦞', tooltip: 'VPN: disconnected', class: 'disconnected' }),
-    );
+    console.log();
 
     return;
   }
