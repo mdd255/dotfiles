@@ -91,8 +91,10 @@ setup-tools: ## Link wezterm, kitty, zathura and Claude configs
 		rm -rf ~/.claude/$$f; ln -s $(DOTFILES_DIR)/claude/$$f ~/.claude/$$f; \
 	done
 
-setup-chromium: ## Force-install the same extensions in all Chromium profiles
+setup-chromium: ## Force extensions and recommend one theme color in all Chromium profiles
 	sudo install -Dm644 $(DOTFILES_DIR)/chromium/extensions.json /etc/chromium/policies/managed/extensions.json
+	sudo rm -f /etc/chromium/policies/managed/color.json
+	sudo install -Dm644 $(DOTFILES_DIR)/chromium/color.json /etc/chromium/policies/recommended/color.json
 
 setup-keyboard: ## Set Colemak for the TTY / login screen (SDDM reads XKB vars from vconsole.conf)
 	sudo localectl set-keymap colemak
