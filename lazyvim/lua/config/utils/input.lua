@@ -1,0 +1,118 @@
+local layout = require("config.utils.layout")
+
+local M = {}
+
+M.HL = {
+  ok = "DiagnosticOk",
+  err = "DiagnosticError",
+  warn = "DiagnosticWarn",
+  info = "DiagnosticInfo",
+  muted = "Comment",
+  ident = "Function",
+  text = "Text",
+}
+
+function M.float_input(prompt, opts, callback)
+  local buf = vim.api.nvim_create_buf(false, true)
+  local ui = vim.api.nvim_list_uis()[1] or { width = 120, height = 40 }
+  local width = math.min(opts.width or 50, math.floor(ui.width * 0.9))
+  local row = math.floor((ui.height - 3) / 2.5)
+  local col = math.floor((ui.width - width) / 2)
+
+  vim.bo[buf].bufhidden = "wipe"
+  vim.bo[buf].buftype = "prompt"
+  local prompt_str = " "
+  vim.fn.prompt_setprompt(buf, prompt_str)
+
+  local win = vim.api.nvim_open_win(buf, true, {
+    relative = "editor",
+    width = width,
+    height = 1,
+    row = row,
+    col = col,
+    style = "minimal",
+    border = "rounded",
+    title = prompt,
+    title_pos = "center",
+  })
+
+  local border_hl = opts.border_hl or "FloatBorder"
+  vim.wo[win].winhighlight = "FloatBorder:" .. border_hl .. ",NormalFloat:SnacksInput"
+
+  if opts.secret then
+    local ns = vim.api.nvim_create_namespace("float_input_mask")
+    vim.wo[win].conceallevel = 2
+    vim.wo[win].concealcursor = "nicv"
+
+    vim.api.nvim_create_autocmd({ "TextChangedI", "TextChanged" }, {
+      buffer = buf,
+      callback = function()
+        vim.api.nvim_buf_clear_namespace(buf, ns, 0, -1)
+        local line = vim.api.nvim_buf_get_lines(buf, 0, 1, false)[1] or ""
+        local plen = #prompt_str
+
+        for i = plen + 1, #line do
+          vim.api.nvim_buf_set_extmark(buf, ns, 0, i - 1, { end_col = i, conceal = "*" })
+        end
+      end,
+    })
+  end
+
+  if opts.default and opts.default ~= "" then
+    vim.api.nvim_buf_set_lines(buf, 0, -1, false, { prompt_str .. opts.default })
+  end
+
+  local done = false
+
+  local function finish(value)
+    if done then
+      return
+    end
+
+    done = true
+
+    if vim.api.nvim_win_is_valid(win) then
+      vim.api.nvim_win_close(win, true)
+    end
+
+    vim.schedule(function()
+      callback(value or "")
+    end)
+  end
+
+  vim.fn.prompt_setcallback(buf, function(text)
+    finish(text)
+  end)
+
+  vim.fn.prompt_setinterrupt(buf, function()
+    finish("")
+  end)
+
+  vim.keymap.set({ "n", "i" }, "<Esc>", function()
+    finish("")
+  end, { buffer = buf, silent = true })
+
+  vim.schedule(function()
+    vim.cmd("startinsert!")
+  end)
+end
+
+function M.custom_input(prompt, opts, callback)
+  opts = opts or {}
+  local size = layout.flex_picker_size({ width = opts.width_frac or 0.5 })
+  local merged = vim.tbl_extend("force", opts, { width = size.width })
+  merged.width_frac = nil
+  M.float_input(prompt, merged, callback)
+end
+
+function M.confirm_dangerous(prompt, on_confirm)
+  M.float_input(prompt .. " Y confirm ", {}, function(input)
+    if input and input:lower() == "y" then
+      on_confirm()
+    else
+      vim.notify("Action cancelled", vim.log.levels.INFO, { title = "Confirm" })
+    end
+  end)
+end
+
+return M

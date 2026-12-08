@@ -1,5 +1,5 @@
 ---@diagnostic disable: undefined-global
-local docker = require("config.docker-functions")
+local docker = require("config.features.docker")
 local map = require("config.utils").map
 
 map({

@@ -1,5 +1,6 @@
 local logo = require("config.logo")
-local custom_layout = require("config.utils").custom_layout
+local utils = require("config.utils")
+local custom_layout = utils.custom_layout
 
 return {
   "folke/snacks.nvim",
@@ -388,22 +389,23 @@ return {
 
     vim.ui.select = Snacks.picker.select
 
-    local map = vim.keymap.set
     local findConfigFileCmd = "<cmd>lua Snacks.picker.files({ cwd = vim.fn.stdpath('config') })<Cr>"
 
     -- finder keys
-    map("n", "ff", "<cmd>lua Snacks.picker.files()<Cr>", { desc = "Find files" })
-    map("n", "fi", "<cmd>lua Snacks.picker.icons()<Cr>", { desc = "Find icons" })
-    map("n", "fb", "<cmd>lua Snacks.picker.buffers()<Cr>", { desc = "Find buffers" })
-    map("n", "fc", findConfigFileCmd, { desc = "Find config files" })
-    map("n", "fr", "<cmd>lua Snacks.picker.recent()<Cr>", { desc = "Find recents" })
-    map("n", "fp", "<cmd>lua Snacks.picker.projects()<Cr>", { desc = "Find projects" })
-    map("n", "fk", "<cmd>lua Snacks.picker.keymaps()<Cr>", { desc = "Find keymaps" })
-    map("n", "fh", "<cmd>lua Snacks.picker.highlights()<Cr>", { desc = "Find highlights" })
-    map({ "n", "x" }, "fw", "<cmd>lua Snacks.picker.grep_word()<Cr>", { desc = "Grep word/selection" })
-    map("n", "fo", "<cmd>lua Snacks.picker.command_history()<Cr>", { desc = "Find command history" })
-    map("n", "fu", "<cmd>lua Snacks.picker.undo()<Cr>", { desc = "Find undo history" })
-    map("n", "fn", "<cmd>lua Snacks.picker.notifications()<Cr>", { desc = "Find notifications" })
+    utils.map({
+      { "ff", "<cmd>lua Snacks.picker.files()<Cr>", { desc = "Find files" } },
+      { "fi", "<cmd>lua Snacks.picker.icons()<Cr>", { desc = "Find icons" } },
+      { "fb", "<cmd>lua Snacks.picker.buffers()<Cr>", { desc = "Find buffers" } },
+      { "fc", findConfigFileCmd, { desc = "Find config files" } },
+      { "fr", "<cmd>lua Snacks.picker.recent()<Cr>", { desc = "Find recents" } },
+      { "fp", "<cmd>lua Snacks.picker.projects()<Cr>", { desc = "Find projects" } },
+      { "fk", "<cmd>lua Snacks.picker.keymaps()<Cr>", { desc = "Find keymaps" } },
+      { "fh", "<cmd>lua Snacks.picker.highlights()<Cr>", { desc = "Find highlights" } },
+      { "fw", "<cmd>lua Snacks.picker.grep_word()<Cr>", { desc = "Grep word/selection", modes = { "n", "x" } } },
+      { "fo", "<cmd>lua Snacks.picker.command_history()<Cr>", { desc = "Find command history" } },
+      { "fu", "<cmd>lua Snacks.picker.undo()<Cr>", { desc = "Find undo history" } },
+      { "fn", "<cmd>lua Snacks.picker.notifications()<Cr>", { desc = "Find notifications" } },
+    }, { modes = "n" })
 
     local snacks_augroup = vim.api.nvim_create_augroup("SnacksConfig", { clear = true })
 
@@ -436,7 +438,7 @@ return {
       group = snacks_augroup,
       pattern = "claudecode",
       callback = function(ev)
-        map("t", "<C-Cr>", function()
+        utils.map("<C-Cr>", function()
           Snacks.scratch()
 
           vim.schedule(function()
@@ -456,23 +458,25 @@ return {
               end)
             end
 
-            local map_opts = { buffer = buf, nowait = true, silent = true }
-            map({ "i", "n" }, "<C-Cr>", accept_scratch, map_opts)
+            local map_opts = { buffer = buf, nowait = true }
+            utils.map("<C-Cr>", accept_scratch, vim.tbl_extend("force", map_opts, { modes = { "i", "n" } }))
 
-            map("n", "<Leader>q", function()
+            utils.map("<Leader>q", function()
               vim.cmd("close")
-            end, map_opts)
+            end, vim.tbl_extend("force", map_opts, { modes = "n" }))
           end)
-        end, { buffer = ev.buf, desc = "Open scratch float from terminal" })
+        end, { modes = "t", buffer = ev.buf, desc = "Open scratch float from terminal" })
       end,
     })
 
     -- misc keymaps
-    map({ "n", "i", "t" }, "<C-Cr>", "<cmd>lua Snacks.terminal()<Cr>", { desc = "Toggle terminal" })
-    map("n", "-", "<cmd>lua Snacks.picker.explorer()<Cr>", { desc = "Toggle explorer" })
-    map("n", "/", "<cmd>lua Snacks.picker.lines()<Cr>", { desc = "Grep current buffer" })
-    map("n", "<kDivide>", "<cmd>lua Snacks.picker.lines()<Cr>", { desc = "Grep current buffer (keypad /)" })
-    map("n", "<Leader><Space>", "<cmd>lua Snacks.picker.resume()<Cr>", { desc = "Resume last picker" })
-    map("n", "sr", "<cmd>lua Snacks.rename.rename_file()<Cr>", { desc = "Rename file (LSP-aware)" })
+    utils.map({
+      { "<C-Cr>", "<cmd>lua Snacks.terminal()<Cr>", { desc = "Toggle terminal", modes = { "n", "i", "t" } } },
+      { "-", "<cmd>lua Snacks.picker.explorer()<Cr>", { desc = "Toggle explorer" } },
+      { "/", "<cmd>lua Snacks.picker.lines()<Cr>", { desc = "Grep current buffer" } },
+      { "<kDivide>", "<cmd>lua Snacks.picker.lines()<Cr>", { desc = "Grep current buffer (keypad /)" } },
+      { "<Leader><Space>", "<cmd>lua Snacks.picker.resume()<Cr>", { desc = "Resume last picker" } },
+      { "sr", "<cmd>lua Snacks.rename.rename_file()<Cr>", { desc = "Rename file (LSP-aware)" } },
+    }, { modes = "n" })
   end,
 }

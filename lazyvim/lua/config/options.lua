@@ -8,11 +8,18 @@ vim.opt.history = 10000
 vim.opt.undolevels = 1000
 
 -- Backup and undo configuration
-vim.fn.mkdir(vim.fn.stdpath("data") .. "/backup", "p")
-vim.fn.mkdir(vim.fn.stdpath("data") .. "/undo", "p")
+local data_dir = vim.fn.stdpath("data")
+local backup_dir, undo_dir = data_dir .. "/backup", data_dir .. "/undo"
+
+for _, dir in ipairs({ backup_dir, undo_dir }) do
+  if vim.fn.isdirectory(dir) == 0 then
+    vim.fn.mkdir(dir, "p")
+  end
+end
+
 vim.opt.backup = true
-vim.opt.backupdir = vim.fn.stdpath("data") .. "/backup"
-vim.opt.undodir = vim.fn.stdpath("data") .. "/undo"
+vim.opt.backupdir = backup_dir
+vim.opt.undodir = undo_dir
 vim.opt.undofile = true
 
 vim.opt.mouse = ""

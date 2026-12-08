@@ -11,7 +11,7 @@ local M = {}
 local cache = require("config.cache")
 local CACHE_TTL_MS = 300000
 
-local notify_opts = { title = " GH Actions" }
+local notify_opts = utils.notifier(" GH Actions")
 
 local RUN_FILTERS = {
   { name = "Recent", status = nil },
@@ -199,15 +199,6 @@ local function run_action(action_key, run)
   end
 end
 
-local function show_action_picker(run)
-  utils.menu_picker(RUN_ACTIONS, function(item)
-    run_action(item.key, run)
-  end, {
-    title = "  Action ",
-    height = 0.55,
-  })
-end
-
 local function open_actions_picker()
   local f = RUN_FILTERS[run_filter_idx]
   local items = {}
@@ -293,7 +284,10 @@ local function open_actions_picker()
           return
         end
         vim.schedule(function()
-          show_action_picker(item._run)
+          utils.action_menu(RUN_ACTIONS, item._run, run_action, {
+            title = "  Action ",
+            height = 0.55,
+          })
         end)
       end,
     })
@@ -302,7 +296,7 @@ end
 
 function M.gh_actions_picker()
   run_filter_idx = 1
-  utils.ensure_gh_account(open_actions_picker)
+  require("config.git-functions.utils").ensure_gh_account(open_actions_picker)
 end
 
 local get_workflows = cache.wrap(

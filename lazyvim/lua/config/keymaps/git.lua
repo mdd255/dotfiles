@@ -1,7 +1,7 @@
 ---@diagnostic disable: undefined-global
 local map = require("config.utils").map
 local git = require("config.git-functions")
-local gh_actions = require("config.gh-actions-functions")
+local gh_actions = require("config.features.gh-actions")
 
 map({
   -- Github

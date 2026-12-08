@@ -2,7 +2,7 @@
 local utils = require("config.utils")
 local map = utils.map
 local unmap = utils.unmap
-local lsp_functions = require("config.lsp-functions")
+local lsp_functions = require("config.features.lsp")
 
 -- Disable LazyVim default keymaps
 unmap({

@@ -11,7 +11,7 @@ local cache = require("config.cache")
 local snacks = require("snacks")
 local M = {}
 
-local notify_opts = { title = " Docker" }
+local notify_opts = utils.notifier(" Docker")
 
 local function format_container_ports(str)
   str = str or "N/A"
@@ -141,12 +141,6 @@ local function run_container_action(action_key, containers)
     vim.fn.setreg("+", joined)
     vim.notify("Copied: " .. joined, vim.log.levels.INFO, notify_opts)
   end
-end
-
-local function show_action_picker(selected_containers, action_list, on_action)
-  utils.menu_picker(action_list, function(item)
-    on_action(item.key, selected_containers)
-  end, { height = 0.5 })
 end
 
 local function fetch_containers_raw(filter_args, callback)
@@ -287,7 +281,7 @@ open_container_picker = function(filter_idx)
         end
 
         vim.schedule(function()
-          show_action_picker(selected, CONTAINER_ACTIONS, run_container_action)
+          utils.action_menu(CONTAINER_ACTIONS, selected, run_container_action, { height = 0.5 })
         end)
       end,
     })
@@ -510,7 +504,7 @@ open_image_picker = function()
         end
 
         vim.schedule(function()
-          show_action_picker(selected, IMAGE_ACTIONS, run_image_action)
+          utils.action_menu(IMAGE_ACTIONS, selected, run_image_action, { height = 0.5 })
         end)
       end,
     })

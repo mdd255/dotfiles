@@ -1,322 +1,71 @@
+-- GitHub CLI operations (PR picker and actions, create PR, account switching)
 local utils = require("config.utils")
 local exec_async = utils.exec_async
 local custom_layout = utils.custom_layout
 local custom_input = utils.custom_input
 local make_refresh_action = utils.make_refresh_action
 local HL = utils.HL
-local float_input = utils.float_input
 local cache = require("config.cache")
 local snacks = require("snacks")
+local shared = require("config.git-functions.utils")
+local notify_opts = shared.notify_opts
+local GH_TTL_MS = shared.GH_TTL_MS
+local fetch_current_branch = shared.fetch_current_branch
+local invalidate_current_branch = shared.invalidate_current_branch
+local fetch_current_login = shared.fetch_current_login
+local with_ssh_passphrase = shared.with_ssh_passphrase
+local get_branches = shared.get_branches
+
 local M = {}
 
-local function format_branch(item, current_branch)
-  if current_branch and item.text == current_branch then
-    return { { item.text, "DiagnosticOk" } }
-  end
-
-  local is_main = item.text == "main" or item.text == "master"
-  return { { item.text, is_main and "DiagnosticWarn" or "Function" } }
-end
-
-local notify_opts = {
-  title = " Git",
-}
-
-local GH_TTL_MS = 5 * 60 * 60 * 1000
-local fetch_current_login
-local BRANCH_TTL_MS = 5 * 60 * 1000
-
-local fetch_current_branch_cached = cache.wrap("git.current_branch", BRANCH_TTL_MS, function(callback)
-  vim.system({ "git", "branch", "--show-current" }, {}, function(result)
-    vim.schedule(function()
-      callback(result.code == 0 and vim.trim(result.stdout or "") or "")
-    end)
-  end)
-end)
-
-local function fetch_current_branch(callback)
-  fetch_current_branch_cached(function(branch)
-    callback(branch or "")
-  end)
-end
-
-local function invalidate_current_branch()
-  cache.invalidate("git.current_branch")
-end
-
-vim.api.nvim_create_autocmd({ "DirChanged", "FocusGained" }, {
-  group = vim.api.nvim_create_augroup("GitCurrentBranchCache", { clear = true }),
-  callback = invalidate_current_branch,
-})
-
-local function ssh_agent_has_key(callback)
-  if (vim.env.SSH_AUTH_SOCK or "") == "" then
-    callback(false)
-    return
-  end
-
-  local ok, proc = pcall(vim.system, { "ssh-add", "-l" }, {}, function(result)
-    vim.schedule(function()
-      callback(result.code == 0)
-    end)
-  end)
-
-  if not ok or not proc then
-    callback(false)
-  end
-end
-
-local function prompt_ssh_passphrase(fn)
-  float_input("  SSH passphrase ", { secret = true, border_hl = "FloatBorder" }, function(passphrase)
-    if passphrase == "" then
-      fn(nil, function() end)
-      return
-    end
-
-    local tmp = vim.fn.tempname() .. ".sh"
-    local uv = vim.uv or vim.loop
-    local fd = uv.fs_open(tmp, "w", tonumber("700", 8))
-
-    if not fd then
-      vim.notify("Failed to create SSH askpass script", vim.log.levels.ERROR, notify_opts)
-      fn(nil, function() end)
-      return
-    end
-
-    local safe = passphrase:gsub("'", "'\\''")
-    uv.fs_write(fd, "#!/bin/sh\nprintf '%s\\n' '" .. safe .. "'\n")
-    uv.fs_close(fd)
-
-    local env = { SSH_ASKPASS = tmp, SSH_ASKPASS_REQUIRE = "force", DISPLAY = ":0" }
-
-    local cleanup = function()
-      os.remove(tmp)
-    end
-
-    fn(env, cleanup)
-  end)
-end
-
--- Use cached agent key when loaded; prompt only when agent has no identity.
-local function with_ssh_passphrase(fn)
-  ssh_agent_has_key(function(cached)
-    if cached then
-      fn(nil, function() end)
-    else
-      prompt_ssh_passphrase(fn)
-    end
-  end)
-end
-
-local function get_branches(exclude_current, unique)
-  return function(callback)
-    vim.system({ "git", "branch", "-a", "--sort=-committerdate" }, {}, function(result)
-      vim.schedule(function()
-        if result.code ~= 0 then
-          vim.notify("Failed to get branches", vim.log.levels.ERROR, notify_opts)
-          callback(nil)
-          return
-        end
-
-        local branches = {}
-        local seen = {}
-        local current_branch = nil
-        local worktree_set = {}
-
-        for line in result.stdout:gmatch("[^\r\n]+") do
-          if line:match("^%*") then
-            current_branch = line:gsub("^%s*%*%s*", ""):gsub("^remotes/origin/", "")
-          end
-
-          if line:match("^%+") then
-            local wt = line:gsub("^%s*%+%s*", ""):gsub("^remotes/origin/", "")
-            worktree_set[wt] = true
-          end
-
-          local branch = line:gsub("^%s*[%*%+]?%s*", ""):gsub("^remotes/origin/", "")
-
-          local should_include = branch ~= ""
-            and not branch:match("HEAD")
-            and (not exclude_current or branch ~= current_branch)
-            and (not unique or not seen[branch])
-
-          if should_include then
-            table.insert(branches, branch)
-
-            if unique then
-              seen[branch] = true
-            end
-          end
-        end
-
-        callback(branches, worktree_set)
-      end)
-    end)
-  end
-end
-
-local function branch_picker(opts)
-  fetch_current_branch(function(current_branch)
-    fetch_current_login(function(current_login)
-      get_branches(opts.exclude_current, true)(function(branches, worktree_set)
-        if not branches then
-          return
-        end
-
-        local items = {}
-
-        for _, branch in ipairs(branches) do
-          table.insert(items, { text = branch, _in_worktree = worktree_set and worktree_set[branch] })
-        end
-
-        local title = { { opts.title, opts.title_hl or "DiagnosticInfo" } }
-
-        if current_login and current_login ~= "" then
-          table.insert(title, { "\u{00A0}(" .. current_login .. ")", "Comment" })
-        end
-
-        utils.menu_picker(items, function(item)
-          opts.on_confirm(item.text)
-        end, {
-          title = title,
-          width = 0.55,
-          format = function(item, _)
-            if opts.format then
-              return opts.format(item, current_branch)
-            end
-
-            local chunks = format_branch(item, current_branch)
-
-            if item._in_worktree then
-              table.insert(chunks, { "  worktree", "Comment" })
-            end
-
-            return chunks
-          end,
-        })
-      end)
-    end)
-  end)
-end
-
-local function get_recent_commits(limit)
-  return utils.system_async(
-    { "git", "log", "--oneline", "--max-count=" .. (limit or 30) },
-    notify_opts,
-    "Failed to get commits",
-    function(out)
-      local commits = {}
-      for line in out:gmatch("[^\r\n]+") do
-        if line ~= "" then
-          table.insert(commits, line)
-        end
-      end
-      return commits
-    end
-  )
-end
-
-local function get_stashes()
-  return utils.system_async({ "git", "stash", "list" }, notify_opts, "Failed to get stashes", function(out)
-    local items = {}
-    for line in out:gmatch("[^\r\n]+") do
-      if line ~= "" then
-        table.insert(items, { text = line, ref = line:match("^(stash@{%d+})") })
-      end
-    end
-    if #items == 0 then
-      vim.notify("No stashes found", vim.log.levels.INFO, notify_opts)
-      return nil
-    end
-    return items
-  end)
-end
-
-local function stash_picker(title, on_confirm, title_hl)
-  get_stashes()(function(items)
-    if not items then
-      return
-    end
-
-    utils.menu_picker(items, on_confirm, {
-      title = { { " " .. title, title_hl or "DiagnosticInfo" } },
-      width = 0.55,
-      format = function(item, _)
-        local ref = item.text:match("^(stash@{%d+})")
-        if ref then
-          local rest = item.text:sub(#ref + 3)
-          return {
-            { ref, "DiagnosticInfo" },
-            { ": " .. rest, "Comment" },
-          }
-        end
-        return { { item.text, "Comment" } }
-      end,
-    })
-  end)
-end
-
 local get_gh_accounts = cache.wrap("gh.accounts", GH_TTL_MS, function(callback)
-  vim.system({ "gh", "auth", "status" }, {}, function(result)
-    vim.schedule(function()
-      if result.code ~= 0 then
-        vim.notify(
-          "Failed to get GitHub accounts: " .. (result.stderr or "unknown error"),
-          vim.log.levels.ERROR,
-          notify_opts
-        )
+  utils.run({ "gh", "auth", "status" }, {}, function(result)
+    if result.code ~= 0 then
+      vim.notify(
+        "Failed to get GitHub accounts: " .. (result.stderr or "unknown error"),
+        vim.log.levels.ERROR,
+        notify_opts
+      )
 
-        callback(nil)
-        return
+      callback(nil)
+      return
+    end
+
+    local seen = {}
+    local accounts = {}
+
+    for line in (result.stdout or ""):gmatch("[^\r\n]+") do
+      local account = line:match(" account (%S+) %(")
+
+      if account and not seen[account] then
+        seen[account] = true
+        table.insert(accounts, account)
       end
+    end
 
-      local seen = {}
-      local accounts = {}
+    if #accounts == 0 then
+      vim.notify("No GitHub accounts found", vim.log.levels.WARN, notify_opts)
+      callback(nil)
+      return
+    end
 
-      for line in (result.stdout or ""):gmatch("[^\r\n]+") do
-        local account = line:match(" account (%S+) %(")
-
-        if account and not seen[account] then
-          seen[account] = true
-          table.insert(accounts, account)
-        end
-      end
-
-      if #accounts == 0 then
-        vim.notify("No GitHub accounts found", vim.log.levels.WARN, notify_opts)
-        callback(nil)
-        return
-      end
-
-      callback(accounts)
-    end)
-  end)
-end)
-
-fetch_current_login = cache.wrap("gh.current_login", GH_TTL_MS, function(callback)
-  vim.system({ "gh", "api", "user", "-q", ".login" }, {}, function(result)
-    vim.schedule(function()
-      local login = result.code == 0 and result.stdout:gsub("%s+", "") or ""
-      callback(login)
-    end)
+    callback(accounts)
   end)
 end)
 
 local fetch_repo_name = cache.wrap("gh.repo_name", GH_TTL_MS, function(callback)
-  vim.system({ "gh", "repo", "view", "--json", "nameWithOwner", "-q", ".nameWithOwner" }, {}, function(result)
-    vim.schedule(function()
-      if result.code ~= 0 then
-        vim.notify(
-          "Failed to get repo name (gh repo view, exit " .. result.code .. "): " .. vim.trim(result.stderr or ""),
-          vim.log.levels.ERROR,
-          notify_opts
-        )
-        callback(nil)
-        return
-      end
+  utils.run({ "gh", "repo", "view", "--json", "nameWithOwner", "-q", ".nameWithOwner" }, {}, function(result)
+    if result.code ~= 0 then
+      vim.notify(
+        "Failed to get repo name (gh repo view, exit " .. result.code .. "): " .. vim.trim(result.stderr or ""),
+        vim.log.levels.ERROR,
+        notify_opts
+      )
+      callback(nil)
+      return
+    end
 
-      callback(result.stdout:gsub("\n", ""))
-    end)
+    callback(result.stdout:gsub("\n", ""))
   end)
 end)
 
@@ -327,37 +76,35 @@ local fetch_collaborators = cache.wrap("gh.collaborators", GH_TTL_MS, function(c
       return
     end
 
-    vim.system({ "gh", "api", "repos/" .. repo .. "/collaborators", "--jq", ".[].login" }, {}, function(collab_result)
-      vim.schedule(function()
-        if collab_result.code ~= 0 then
-          -- 403 = no push access; collaborators list unavailable, not an error
-          if (collab_result.stderr or ""):find("HTTP 403", 1, true) then
-            callback({})
-            return
-          end
-
-          vim.notify(
-            "Failed to get collaborators of "
-              .. repo
-              .. " (gh api, exit "
-              .. collab_result.code
-              .. "): "
-              .. vim.trim(collab_result.stderr or ""),
-            vim.log.levels.ERROR,
-            notify_opts
-          )
-          callback(nil)
+    utils.run({ "gh", "api", "repos/" .. repo .. "/collaborators", "--jq", ".[].login" }, {}, function(collab_result)
+      if collab_result.code ~= 0 then
+        -- 403 = no push access; collaborators list unavailable, not an error
+        if (collab_result.stderr or ""):find("HTTP 403", 1, true) then
+          callback({})
           return
         end
 
-        local items = {}
+        vim.notify(
+          "Failed to get collaborators of "
+            .. repo
+            .. " (gh api, exit "
+            .. collab_result.code
+            .. "): "
+            .. vim.trim(collab_result.stderr or ""),
+          vim.log.levels.ERROR,
+          notify_opts
+        )
+        callback(nil)
+        return
+      end
 
-        for line in collab_result.stdout:gmatch("[^\r\n]+") do
-          table.insert(items, { text = line })
-        end
+      local items = {}
 
-        callback(items)
-      end)
+      for line in collab_result.stdout:gmatch("[^\r\n]+") do
+        table.insert(items, { text = line })
+      end
+
+      callback(items)
     end)
   end)
 end)
@@ -958,96 +705,94 @@ local function handle_pr_action(action_key, pr)
 end
 
 local function show_pr_actions(pr)
-  vim.system({ "gh", "pr", "view", tostring(pr.number), "--json", "reviewThreads" }, {}, function(result)
-    vim.schedule(function()
-      local unresolved = 0
+  utils.run({ "gh", "pr", "view", tostring(pr.number), "--json", "reviewThreads" }, {}, function(result)
+    local unresolved = 0
 
-      if result.code == 0 then
-        local ok, data = pcall(vim.json.decode, result.stdout or "{}")
+    if result.code == 0 then
+      local ok, data = pcall(vim.json.decode, result.stdout or "{}")
 
-        if ok and data and data.reviewThreads then
-          for _, t in ipairs(data.reviewThreads) do
-            if not t.isResolved and not t.isOutdated then
-              unresolved = unresolved + 1
-            end
+      if ok and data and data.reviewThreads then
+        for _, t in ipairs(data.reviewThreads) do
+          if not t.isResolved and not t.isOutdated then
+            unresolved = unresolved + 1
           end
         end
       end
+    end
 
-      local merge_icon = MERGE_STATE_ICONS[pr.mergeStateStatus or ""] or "?"
-      local unresolved_str = unresolved > 0 and (" · " .. unresolved .. " unresolved 󰅺") or ""
-      local title = string.format(" #%d · %s %s%s", pr.number, merge_icon, pr.mergeStateStatus or "?", unresolved_str)
-      local title_hl = PR_STATE_HLS[pr.mergeStateStatus or ""] or HL.info
+    local merge_icon = MERGE_STATE_ICONS[pr.mergeStateStatus or ""] or "?"
+    local unresolved_str = unresolved > 0 and (" · " .. unresolved .. " unresolved 󰅺") or ""
+    local title = string.format(" #%d · %s %s%s", pr.number, merge_icon, pr.mergeStateStatus or "?", unresolved_str)
+    local title_hl = PR_STATE_HLS[pr.mergeStateStatus or ""] or HL.info
 
-      if pr.isDraft then
-        title_hl = HL.muted
-      end
+    if pr.isDraft then
+      title_hl = HL.muted
+    end
 
-      local labels_str = #pr.labels > 0
-          and table.concat(
-            vim.tbl_map(function(l)
-              return l.name
-            end, pr.labels),
-            ", "
-          )
-        or "—"
+    local labels_str = #pr.labels > 0
+        and table.concat(
+          vim.tbl_map(function(l)
+            return l.name
+          end, pr.labels),
+          ", "
+        )
+      or "—"
 
-      local approvals = count_approvals(pr)
-      local approval_suffix = (pr.reviewDecision == "APPROVED" and approvals > 0) and (" (" .. approvals .. ")") or ""
+    local approvals = count_approvals(pr)
+    local approval_suffix = (pr.reviewDecision == "APPROVED" and approvals > 0) and (" (" .. approvals .. ")") or ""
 
-      local pr_preview = string.format(
-        "# #%d %s\n\n**Author:** %s  **Branch:** `%s` → `%s`\n**Merge:** %s  **Review:** %s\n**Labels:** %s\n**+%d -%d** (%d files)\n\n## 󰆈 Activity\n\n%s\n\n---\n\n%s",
-        pr.number,
-        pr.title,
-        pr.author.login,
-        pr.headRefName,
-        pr.baseRefName,
-        pr.mergeStateStatus or "UNKNOWN",
-        (pr.reviewDecision or "none") .. approval_suffix,
-        labels_str,
-        pr.additions,
-        pr.deletions,
-        pr.changedFiles,
-        format_pr_activity(pr),
-        pr.body ~= "" and pr.body or "_No description_"
-      )
+    local pr_preview = string.format(
+      "# #%d %s\n\n**Author:** %s  **Branch:** `%s` → `%s`\n**Merge:** %s  **Review:** %s\n**Labels:** %s\n**+%d -%d** (%d files)\n\n## 󰆈 Activity\n\n%s\n\n---\n\n%s",
+      pr.number,
+      pr.title,
+      pr.author.login,
+      pr.headRefName,
+      pr.baseRefName,
+      pr.mergeStateStatus or "UNKNOWN",
+      (pr.reviewDecision or "none") .. approval_suffix,
+      labels_str,
+      pr.additions,
+      pr.deletions,
+      pr.changedFiles,
+      format_pr_activity(pr),
+      pr.body ~= "" and pr.body or "_No description_"
+    )
 
-      local items = {}
+    local items = {}
 
-      for _, a in ipairs(PR_ACTIONS) do
-        table.insert(items, {
-          text = a.text,
-          key = a.key,
-          hl = a.hl,
-          preview = { text = pr_preview, ft = "markdown" },
-        })
-      end
-
-      snacks.picker.pick({
-        finder = function()
-          return items
-        end,
-        format = function(item, _)
-          return { { item.text, item.hl or "Normal" } }
-        end,
-        preview = "preview",
-        layout = custom_layout({
-          title = { { title, title_hl } },
-          width = 0.8,
-          height = 0.65,
-          preview = true,
-        }),
-        confirm = function(picker, item)
-          picker:close()
-
-          if item then
-            vim.schedule(function()
-              handle_pr_action(item.key, pr)
-            end)
-          end
-        end,
+    for _, a in ipairs(PR_ACTIONS) do
+      table.insert(items, {
+        text = a.text,
+        key = a.key,
+        hl = a.hl,
+        preview = { text = pr_preview, ft = "markdown" },
       })
-    end)
+    end
+
+    snacks.picker.pick({
+      finder = function()
+        return items
+      end,
+      format = function(item, _)
+        return { { item.text, item.hl or "Normal" } }
+      end,
+      preview = "preview",
+      layout = custom_layout({
+        title = { { title, title_hl } },
+        width = 0.8,
+        height = 0.65,
+        preview = true,
+      }),
+      confirm = function(picker, item)
+        picker:close()
+
+        if item then
+          vim.schedule(function()
+            handle_pr_action(item.key, pr)
+          end)
+        end
+      end,
+    })
   end)
 end
 
@@ -1132,7 +877,7 @@ local function open_gh_pr()
 end
 
 function M.gh_pr_picker()
-  utils.ensure_gh_account(open_gh_pr)
+  shared.ensure_gh_account(open_gh_pr)
 end
 
 function M.gh_switch_account()
@@ -1198,7 +943,7 @@ function M.gh_switch_account()
 end
 
 function M.create_pr()
-  utils.ensure_gh_account(function()
+  shared.ensure_gh_account(function()
     M._create_pr_flow()
   end)
 end
@@ -1266,7 +1011,7 @@ function M._create_pr_flow()
         on_success = function()
           cleanup()
 
-          utils.ensure_gh_account(function()
+          shared.ensure_gh_account(function()
             vim.notify("PR Creating...", vim.log.levels.INFO, notify_opts)
 
             exec_async(args, {
@@ -1293,10 +1038,8 @@ function M._create_pr_flow()
   end
 
   local function git_out(args, cb)
-    vim.system(args, { text = true }, function(res)
-      vim.schedule(function()
-        cb(res.code == 0 and vim.trim(res.stdout or "") or "")
-      end)
+    utils.run(args, { text = true }, function(res)
+      cb(res.code == 0 and vim.trim(res.stdout or "") or "")
     end)
   end
 
@@ -1320,506 +1063,6 @@ function M._create_pr_flow()
         end)
       end)
     end)
-  end)
-end
-
-function M.git_add_all()
-  exec_async({ "git", "add", "." }, {
-    notify = notify_opts,
-    success_label = "All changes staged successfully",
-    failed_label = "Failed to stage changes: ",
-  })
-end
-
-function M.git_checkout_branch()
-  branch_picker({
-    title = "  Select branch ",
-    on_confirm = function(branch)
-      exec_async({ "git", "checkout", branch }, {
-        notify = notify_opts,
-        success_label = "Checked out " .. branch,
-        failed_label = "Failed to checkout branch: ",
-        on_success = invalidate_current_branch,
-      })
-    end,
-  })
-end
-
-function M.git_checkout_new_branch()
-  local function on_input(branch_name)
-    if branch_name and branch_name ~= "" then
-      exec_async({ "git", "checkout", "-b", branch_name }, {
-        notify = notify_opts,
-        success_label = "Created and checked out " .. branch_name,
-        failed_label = "Failed to create branch: ",
-        on_success = invalidate_current_branch,
-      })
-    end
-  end
-
-  custom_input("  New branch name ", {}, on_input)
-end
-
-function M.git_delete_branch()
-  branch_picker({
-    title = "  Delete branch ",
-    title_hl = "DiagnosticError",
-    exclude_current = true,
-    format = function(item, _)
-      local parts = vim.split(item.text, "/")
-      if #parts > 1 then
-        local prefix = table.concat({ unpack(parts, 1, #parts - 1) }, "/") .. "/"
-
-        return {
-          { prefix, "Comment" },
-          { parts[#parts], "DiagnosticError" },
-        }
-      end
-      return { { item.text, "DiagnosticError" } }
-    end,
-    on_confirm = function(branch)
-      exec_async({ "git", "branch", "-d", branch }, {
-        notify = notify_opts,
-        success_label = "Deleted " .. branch,
-        failed_label = "Failed to delete branch (use -D to force): ",
-        on_success = function()
-          vim.schedule(M.git_delete_branch)
-        end,
-      })
-    end,
-  })
-end
-
-function M.git_cherry_pick()
-  local function on_commit_selected(selected)
-    if selected then
-      local hash = selected:match("^(%S+)")
-
-      exec_async({ "git", "cherry-pick", hash }, {
-        notify = notify_opts,
-        info_label = "Cherry-picking " .. hash .. "...",
-        success_label = "Cherry-picked " .. hash,
-        failed_label = "Failed to cherry-pick: ",
-      })
-    end
-  end
-
-  get_recent_commits(30)(function(commits)
-    if not commits then
-      return
-    end
-
-    vim.ui.select(commits, { prompt = " Select commit to cherry-pick: " }, on_commit_selected)
-  end)
-end
-
-function M.git_cherry_pick_abort()
-  exec_async({ "git", "cherry-pick", "--abort" }, {
-    notify = notify_opts,
-    success_label = "Cherry-pick aborted",
-    failed_label = "Failed to abort cherry-pick: ",
-  })
-end
-
-function M.git_revert()
-  local function on_commit_selected(selected)
-    if selected then
-      local hash = selected:match("^(%S+)")
-
-      exec_async({ "git", "revert", hash, "--no-edit" }, {
-        notify = notify_opts,
-        success_label = "Reverted " .. hash,
-        failed_label = "Failed to revert: ",
-      })
-    end
-  end
-
-  get_recent_commits(30)(function(commits)
-    if not commits then
-      return
-    end
-
-    vim.ui.select(commits, { prompt = "Select commit to revert: " }, on_commit_selected)
-  end)
-end
-
-function M.get_current_file_history()
-  local current_file = vim.fn.expand("%:.")
-  vim.cmd("DiffviewFileHistory " .. vim.fn.fnameescape(current_file))
-end
-
-function M.git_stash_push()
-  exec_async({ "git", "stash", "push", "-u" }, {
-    notify = notify_opts,
-    success_label = "Stash pushed successful",
-    failed_label = "Stash push failed",
-  })
-end
-
-function M.git_status()
-  exec_async({ "git", "status", "--short" }, {
-    notify = notify_opts,
-    success_label = "Git status:",
-    failed_label = "Failed to get status: ",
-  })
-end
-
-function M.git_stash_apply()
-  stash_picker("Apply stash", function(item)
-    exec_async({ "git", "stash", "apply", item.ref }, {
-      notify = notify_opts,
-      success_label = "Stash applied: " .. item.ref,
-      failed_label = "Failed to apply stash: ",
-    })
-  end, "DiagnosticOk")
-end
-
-function M.git_stash_drop()
-  stash_picker("Drop stash", function(item)
-    exec_async({ "git", "stash", "drop", item.ref }, {
-      notify = notify_opts,
-      success_label = "Stash dropped: " .. item.ref,
-      failed_label = "Failed to drop stash: ",
-      on_success = function()
-        vim.schedule(M.git_stash_drop)
-      end,
-    })
-  end, "DiagnosticError")
-end
-
-local function reset_picker(title, title_hl, on_confirm)
-  get_recent_commits(30)(function(commits)
-    if not commits then
-      return
-    end
-
-    local items = {}
-
-    for _, line in ipairs(commits) do
-      table.insert(items, { text = line, _hash = line:match("^(%S+)") })
-    end
-
-    utils.menu_picker(items, function(item)
-      on_confirm(item._hash)
-    end, {
-      title = { { title, title_hl } },
-      width = 0.55,
-      format = function(item, _)
-        if item._hash == "HEAD" then
-          return { { item.text, "DiagnosticWarn" } }
-        end
-
-        local hash, rest = item.text:match("^(%S+)%s+(.*)$")
-
-        return {
-          { (hash or item.text) .. " ", "DiagnosticInfo" },
-          { rest or "", "Normal" },
-        }
-      end,
-    })
-  end)
-end
-
-function M.git_reset_hard()
-  reset_picker(" Reset --hard", "DiagnosticError", function(hash)
-    utils.confirm_dangerous("  git reset --hard " .. hash .. "?", function()
-      exec_async({ "git", "reset", "--hard", hash }, {
-        notify = notify_opts,
-        success_label = "Hard reset to " .. hash .. " successful",
-        failed_label = "Hard reset failed: ",
-      })
-    end)
-  end)
-end
-
-function M.git_reset_to_branch()
-  branch_picker({
-    title = " Reset --hard to branch",
-    title_hl = "DiagnosticError",
-    exclude_current = true,
-    on_confirm = function(branch)
-      utils.confirm_dangerous("  git reset --hard " .. branch .. "?", function()
-        exec_async({ "git", "reset", "--hard", branch }, {
-          notify = notify_opts,
-          success_label = "Hard reset to " .. branch .. " successful",
-          failed_label = "Hard reset failed: ",
-        })
-      end)
-    end,
-  })
-end
-
-function M.git_reset_soft()
-  reset_picker(" Reset --soft", "DiagnosticWarn", function(hash)
-    exec_async({ "git", "reset", "--soft", hash }, {
-      notify = notify_opts,
-      success_label = "Soft reset to " .. hash .. " successful",
-      failed_label = "Soft reset failed: ",
-    })
-  end)
-end
-
-function M.git_restore_staged()
-  exec_async({ "git", "restore", "--staged", "." }, {
-    notify = notify_opts,
-    success_label = "Restored successful",
-    failed_label = "Restore failed",
-  })
-end
-
-function M.git_restore_all()
-  utils.confirm_dangerous(" 󰅝 git clean -f + checkout ?", function()
-    exec_async({ "git", "clean", "-f" }, {
-      notify = notify_opts,
-      suppress_notify = true,
-      failed_label = "Failed to clean: ",
-      on_success = function()
-        exec_async({ "git", "checkout", "." }, {
-          notify = notify_opts,
-          success_label = "Git cleaned",
-          failed_label = "Failed to checkout: ",
-        })
-      end,
-    })
-  end)
-end
-
-function M.git_pull()
-  with_ssh_passphrase(function(env, cleanup)
-    exec_async({ "git", "pull" }, {
-      notify = notify_opts,
-      env = env,
-      info_label = "Pulling...",
-      success_label = "Pull successful",
-      failed_label = "Pull failed: ",
-      on_success = cleanup,
-      on_failure = cleanup,
-    })
-  end)
-end
-
-function M.close_diffview()
-  vim.cmd("DiffviewClose")
-end
-
-function M.git_push(force)
-  fetch_current_branch(function(branch)
-    local push_args = { "git", "push" }
-
-    if force then
-      table.insert(push_args, "--force")
-    end
-
-    with_ssh_passphrase(function(env, cleanup)
-      exec_async(push_args, {
-        notify = notify_opts,
-        env = env,
-        info_label = "Pushing to: " .. branch .. "...",
-        success_label = "Pushed to: " .. branch,
-        failed_label = "Failed to push: ",
-        on_success = cleanup,
-        on_failure = cleanup,
-      })
-    end)
-  end)
-end
-
-function M.git_commit(amend)
-  fetch_current_branch(function(branch)
-    local default_msg = ""
-
-    if amend then
-      default_msg = vim.fn.system("git log -1 --pretty=%s"):gsub("\n$", "")
-    end
-
-    local function on_input(msg)
-      if msg and msg ~= "" then
-        vim.schedule(function()
-          M.close_diffview()
-
-          local commit_args = { "git", "commit" }
-
-          if amend then
-            table.insert(commit_args, "--amend")
-          end
-
-          table.insert(commit_args, "-m")
-          table.insert(commit_args, msg)
-
-          exec_async(commit_args, {
-            notify = notify_opts,
-            info_label = "Committing...",
-            success_label = "Committed successfully",
-            failed_label = "Commit failed: ",
-            on_success = function()
-              M.git_push(amend)
-            end,
-          })
-        end)
-      end
-    end
-
-    custom_input(
-      amend and "  Amend commit " or "  Commit to " .. branch .. " ",
-      { default = default_msg },
-      on_input
-    )
-  end)
-end
-
-function M.git_commit_amend()
-  M.git_commit(true)
-end
-
-function M.git_diff_branch()
-  branch_picker({
-    title = "  Diff branch ",
-    on_confirm = function(branch)
-      vim.cmd("DiffviewOpen " .. vim.fn.fnameescape(branch))
-    end,
-  })
-end
-
-function M.git_fetch()
-  with_ssh_passphrase(function(env, cleanup)
-    exec_async({ "git", "fetch", "--prune" }, {
-      notify = notify_opts,
-      env = env,
-      info_label = "Fetching (prune)...",
-      success_label = "Fetched and pruned remote-tracking refs",
-      failed_label = "Fetch failed: ",
-      on_success = cleanup,
-      on_failure = cleanup,
-    })
-  end)
-end
-
-function M.git_merge_branch()
-  branch_picker({
-    title = "  Merge branch ",
-    exclude_current = true,
-    on_confirm = function(branch)
-      exec_async({ "git", "merge", branch }, {
-        notify = notify_opts,
-        info_label = "Merging " .. branch .. "...",
-        success_label = "Merged " .. branch,
-        failed_label = "Merge failed (resolve conflicts): ",
-      })
-    end,
-  })
-end
-
-function M.git_blame()
-  local file = vim.fn.expand("%:.")
-
-  if file == "" then
-    vim.notify("No file in buffer", vim.log.levels.WARN, notify_opts)
-    return
-  end
-
-  local line = vim.fn.line(".")
-
-  vim.system({ "git", "blame", "-L", line .. "," .. line, "--", file }, {}, function(res)
-    vim.schedule(function()
-      if res.code ~= 0 then
-        vim.notify("Blame failed: " .. (res.stderr or "unknown error"), vim.log.levels.ERROR, notify_opts)
-        return
-      end
-
-      vim.notify(vim.trim(res.stdout or ""), vim.log.levels.INFO, notify_opts)
-    end)
-  end)
-end
-
-local COMMIT_ACTIONS = {
-  { text = " View diff", key = "diff", hl = HL.info },
-  { text = " Copy hash", key = "copy", hl = HL.info },
-  { text = "󰿄 Checkout", key = "checkout", hl = HL.ok },
-  { text = " Cherry-pick", key = "cherry", hl = HL.warn },
-  { text = " Revert", key = "revert", hl = HL.warn },
-  { text = "󰑓 Reset --hard here", key = "reset_hard", hl = HL.err },
-}
-
-local function handle_commit_action(action_key, hash)
-  if action_key == "diff" then
-    vim.cmd("DiffviewOpen " .. hash .. "^!")
-  elseif action_key == "copy" then
-    vim.fn.setreg("+", hash)
-    vim.notify("Copied: " .. hash, vim.log.levels.INFO, notify_opts)
-  elseif action_key == "checkout" then
-    exec_async({ "git", "checkout", hash }, {
-      notify = notify_opts,
-      success_label = "Checked out " .. hash,
-      failed_label = "Failed to checkout: ",
-      on_success = invalidate_current_branch,
-    })
-  elseif action_key == "cherry" then
-    exec_async({ "git", "cherry-pick", hash }, {
-      notify = notify_opts,
-      info_label = "Cherry-picking " .. hash .. "...",
-      success_label = "Cherry-picked " .. hash,
-      failed_label = "Failed to cherry-pick: ",
-    })
-  elseif action_key == "revert" then
-    exec_async({ "git", "revert", hash, "--no-edit" }, {
-      notify = notify_opts,
-      success_label = "Reverted " .. hash,
-      failed_label = "Failed to revert: ",
-    })
-  elseif action_key == "reset_hard" then
-    utils.confirm_dangerous(" 󱄌 git reset --hard " .. hash .. "?", function()
-      exec_async({ "git", "reset", "--hard", hash }, {
-        notify = notify_opts,
-        success_label = "Reset --hard to " .. hash,
-        failed_label = "Failed to reset: ",
-      })
-    end)
-  end
-end
-
-function M.git_log()
-  get_recent_commits(50)(function(commits)
-    if not commits then
-      return
-    end
-
-    local items = {}
-
-    for _, line in ipairs(commits) do
-      table.insert(items, { text = line, _hash = line:match("^(%S+)") })
-    end
-
-    snacks.picker.pick({
-      finder = function()
-        return items
-      end,
-      format = function(item, _)
-        local hash, rest = item.text:match("^(%S+)%s+(.*)$")
-
-        return {
-          { (hash or item.text) .. " ", "DiagnosticInfo" },
-          { rest or "", "Normal" },
-        }
-      end,
-      layout = custom_layout({
-        title = { { "  Commit log ", "DiagnosticInfo" } },
-        width = 0.8,
-      }),
-      confirm = function(picker, item)
-        picker:close()
-
-        if item and item._hash then
-          vim.schedule(function()
-            utils.menu_picker(COMMIT_ACTIONS, function(a)
-              handle_commit_action(a.key, item._hash)
-            end, {
-              title = "  Commit " .. item._hash,
-              height = 0.4,
-            })
-          end)
-        end
-      end,
-    })
   end)
 end
 

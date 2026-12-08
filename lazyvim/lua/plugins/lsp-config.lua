@@ -1,3 +1,13 @@
+-- Helper function to disable specific LSP capabilities
+-- Usage: disable_capabilities({ "inlayHintProvider", "documentHighlightProvider" })
+local function disable_capabilities(caps_to_disable)
+  return function(client, _)
+    for _, cap in ipairs(caps_to_disable) do
+      client.server_capabilities[cap] = false
+    end
+  end
+end
+
 return {
   {
     "neovim/nvim-lspconfig",
@@ -21,24 +31,24 @@ return {
           cmd = { "biome", "lsp-proxy", "--watcher-kind=none" },
           single_file_support = true,
           root_markers = { "biome.json", "biome.jsonc", ".git" },
-          on_attach = function(client, _)
-            client.server_capabilities.definitionProvider = false
-          end,
+          on_attach = disable_capabilities({ "definitionProvider" }),
         },
         clangd = {
-          on_attach = function(client, _)
-            client.server_capabilities.inlayHintProvider = false
-          end,
+          on_attach = disable_capabilities({ "inlayHintProvider" }),
         },
         tsc = {
           cmd = { "tsc", "--lsp", "--stdio" },
           cmd_env = { GOMEMLIMIT = "6GiB" },
           on_attach = function(client, _)
-            client.server_capabilities.documentFormattingProvider = false
-            client.server_capabilities.documentRangeFormattingProvider = false
+            for _, cap in ipairs({
+              "documentFormattingProvider",
+              "documentRangeFormattingProvider",
+              "documentHighlightProvider",
+              "inlayHintProvider",
+            }) do
+              client.server_capabilities[cap] = false
+            end
             client.server_capabilities.semanticTokensProvider = nil
-            client.server_capabilities.documentHighlightProvider = false
-            client.server_capabilities.inlayHintProvider = false
           end,
         },
       },

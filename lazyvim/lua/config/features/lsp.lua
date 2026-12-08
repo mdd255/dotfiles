@@ -5,7 +5,7 @@ local HL = utils.HL
 local snacks = require("snacks")
 local M = {}
 
-local notify_opts = { title = "󰼷 LSP" }
+local notify_opts = utils.notifier("󰼷 LSP")
 
 local LSP_ACTIONS = {
   { text = " stop", key = "stop", hl = HL.warn },
@@ -42,12 +42,6 @@ local function run_lsp_action(action_key, clients)
       end, 200)
     end
   end
-end
-
-local function show_action_picker(selected_clients, action_list, on_action)
-  utils.menu_picker(action_list, function(item)
-    on_action(item.key, selected_clients)
-  end, { height = 0.25 })
 end
 
 local function open_lsp_picker()
@@ -106,7 +100,7 @@ local function open_lsp_picker()
       end
 
       vim.schedule(function()
-        show_action_picker(selected, LSP_ACTIONS, run_lsp_action)
+        utils.action_menu(LSP_ACTIONS, selected, run_lsp_action, { height = 0.25 })
       end)
     end,
   })
