@@ -5,12 +5,12 @@ hl.config({
 		kb_layout = "us,colemak-ext.xkb",
 		kb_options = "",
 		kb_variant = "colemak",
-		repeat_rate = 80,
+		repeat_rate = 150,
 		repeat_delay = 200,
 		numlock_by_default = true,
 
 		-- Increase sensitivity for mouse/trackpad (default: 0).
-		sensitivity = 0.35,
+		sensitivity = 1,
 
 		-- Turn off mouse acceleration (default: adaptive).
 		accel_profile = "flat",
@@ -20,7 +20,7 @@ hl.config({
 			-- Use two-finger clicks for right-click instead of lower-right corner.
 			clickfinger_behavior = true,
 			-- Control the speed of your scrolling.
-			scroll_factor = 0.4,
+			scroll_factor = 0.6,
 			disable_while_typing = true,
 			-- Left-click-and-drag with three fingers.
 			drag_3fg = 1,
