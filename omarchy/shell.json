@@ -32,9 +32,6 @@
       ],
       "right": [
         {
-          "id": "omarchy.indicators"
-        },
-        {
           "exec": "~/.config/dotfiles/omarchy/scripts/vpn.js status",
           "fontSize": 14,
           "horizontalMargin": 8,
@@ -44,7 +41,11 @@
           "type": "command"
         },
         {
-          "id": "omarchy.keyboard-layout"
+          "id": "omarchy.indicators"
+        },
+        {
+          "id": "omarchy.keyboard-layout",
+          "fontSize": 14
         },
         {
           "id": "omarchy.audio"
