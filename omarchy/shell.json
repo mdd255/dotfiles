@@ -17,7 +17,7 @@
           "id": "world-clock",
           "interval": 60,
           "type": "command",
-          "verticalPadding": 4
+          "verticalPadding": 8.75
         },
         {
           "exec": "~/.config/dotfiles/omarchy/scripts/khal-custom.js",
@@ -27,7 +27,7 @@
           "interval": 60,
           "onClick": "~/.config/dotfiles/omarchy/scripts/khal-view.js",
           "type": "command",
-          "verticalPadding": 4
+          "verticalPadding": 8.75
         }
       ],
       "right": [
@@ -44,7 +44,8 @@
           "type": "command"
         },
         {
-          "exec": "fcitx5-remote -n | sed -E 's/^bamboo.*//; s/^keyboard-.*//'",
+          "exec": "fcitx5-remote -n | sed -E 's/^bamboo.*/\uf52a/; s/^keyboard-.*/\uf456/'",
+          "fontSize": 14,
           "id": "input-method",
           "interval": 3,
           "onClick": "~/.config/dotfiles/omarchy/scripts/fcit5-custom.js",
@@ -80,7 +81,8 @@
     "omarchy.speedtest",
     "omarchy.disk-speedtest",
     "omarchy.wifiqr",
-    "omarchy.remote-session"
+    "omarchy.remote-session",
+    "omarchy.mv7plus"
   ],
   "dock": {
     "background": "glassy",
