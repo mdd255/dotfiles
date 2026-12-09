@@ -16,9 +16,22 @@ function M.run(cmd, opts, callback)
     callback, opts = opts, {}
   end
 
-  return M.run(cmd, opts or {}, function(result)
-    callback(result)
+  local ok, proc = pcall(vim.system, cmd, opts or {}, function(result)
+    vim.schedule(function()
+      callback(result)
+    end)
   end)
+
+  -- spawn failure (e.g. executable not found) throws synchronously: report it as a failed result
+  if not ok then
+    local err = proc
+    vim.schedule(function()
+      callback({ code = -1, signal = 0, stdout = "", stderr = tostring(err) })
+    end)
+    return nil
+  end
+
+  return proc
 end
 
 function M.system_async(cmd, notify_opts, err_msg, parse_fn)
@@ -64,7 +77,7 @@ function M.exec_async(cmd, opts)
     vim.notify(opts.info_label, vim.log.levels.INFO, opts.notify)
   end
 
-  M.run(cmd, { env = opts.env, timeout = opts.timeout }, function(cmd_result)
+  M.run(cmd, { env = opts.env, timeout = opts.timeout, cwd = opts.cwd }, function(cmd_result)
     if cmd_result.code == 0 then
       local message = opts.success_label or ""
 

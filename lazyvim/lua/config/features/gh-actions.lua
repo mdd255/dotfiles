@@ -21,8 +21,13 @@ local RUN_FILTERS = {
 
 local run_filter_idx = 1
 
+-- cache keys are scoped by cwd so switching repos never serves another repo's runs
 local function run_cache_key(f)
-  return "gh.runs." .. (f.status or "recent")
+  return "gh.runs." .. vim.fn.getcwd() .. "." .. (f.status or "recent")
+end
+
+local function workflows_cache_key()
+  return "gh.workflows." .. vim.fn.getcwd()
 end
 
 local CONCLUSION_HLS = {
@@ -67,7 +72,8 @@ local function make_runs_fetcher(filter)
   end
 end
 
-local gh_runs_fetchers = cache.wrap_filters(RUN_FILTERS, CACHE_TTL_MS, run_cache_key, make_runs_fetcher)
+-- created on demand: keys depend on cwd at call time
+local gh_runs_fetchers = {}
 
 local function get_gh_runs(filter, callback)
   local key = run_cache_key(filter)
@@ -76,7 +82,18 @@ local function get_gh_runs(filter, callback)
     vim.notify("Loading runs...", vim.log.levels.INFO, notify_opts)
   end
 
+  gh_runs_fetchers[key] = gh_runs_fetchers[key] or cache.wrap(key, CACHE_TTL_MS, make_runs_fetcher(filter))
   gh_runs_fetchers[key](callback)
+end
+
+-- only refetch the current repo's runs (fetchers run gh in the current cwd)
+local function invalidate_runs()
+  cache.invalidate_pattern("gh.runs." .. vim.fn.getcwd() .. ".")
+end
+
+local function notify_fetch_failed()
+  -- failed fetches are negatively cached for 60s, so say so instead of silently returning
+  vim.notify("No data (fetch failed, retry in up to 60s)", vim.log.levels.WARN, notify_opts)
 end
 
 local function run_preview(run)
@@ -118,7 +135,7 @@ local RUN_ACTIONS = {
 }
 
 local function run_mutate_success()
-  cache.invalidate_pattern("gh.runs")
+  invalidate_runs()
 end
 
 local function run_action(action_key, run)
@@ -221,6 +238,7 @@ local function open_actions_picker()
 
   get_gh_runs(f, function(runs)
     if not runs then
+      notify_fetch_failed()
       return
     end
 
@@ -236,13 +254,11 @@ local function open_actions_picker()
         local hl = (conclusion and conclusion ~= "" and conclusion ~= vim.NIL)
             and (CONCLUSION_HLS[conclusion] or HL.text)
           or HL.info
-        local title_col = string.format("%-67s", safe_str(run.displayTitle):sub(1, 65))
-        local status_col = "   "
+        local title_col = string.format("%-70s", safe_str(run.displayTitle):sub(1, 65))
         local branch_col = string.format("%-27s", safe_str(run.headBranch):sub(1, 25))
         local date_col = run.startedAt or ""
         return {
           { title_col, hl },
-          { status_col, "DiagnosticInfo" },
           { branch_col, "Function" },
           { date_col, "Comment" },
         }
@@ -260,9 +276,7 @@ local function open_actions_picker()
           picker:close()
           vim.schedule(open_actions_picker)
         end,
-        refresh = make_refresh_action(function()
-          cache.invalidate_pattern("gh.runs")
-        end, function(cb)
+        refresh = make_refresh_action(invalidate_runs, function(cb)
           get_gh_runs(f, cb)
         end, populate_items),
       },
@@ -299,17 +313,26 @@ function M.gh_actions_picker()
   require("config.git-functions.utils").ensure_gh_account(open_actions_picker)
 end
 
-local get_workflows = cache.wrap(
-  "gh.workflows",
-  CACHE_TTL_MS,
-  utils.system_async({ "gh", "workflow", "list", "--json", "name,id,state" }, notify_opts, "Failed to list workflows", function(out)
-    local data = utils.safe_json_decode(out, "Failed to parse workflow list", notify_opts)
-    return (data and #data > 0) and data or nil
-  end)
-)
+local workflow_fetchers = {}
+
+local function get_workflows(callback)
+  local key = workflows_cache_key()
+
+  workflow_fetchers[key] = workflow_fetchers[key]
+    or cache.wrap(
+      key,
+      CACHE_TTL_MS,
+      utils.system_async({ "gh", "workflow", "list", "--json", "name,id,state" }, notify_opts, "Failed to list workflows", function(out)
+        local data = utils.safe_json_decode(out, "Failed to parse workflow list", notify_opts)
+        return (data and #data > 0) and data or nil
+      end)
+    )
+
+  workflow_fetchers[key](callback)
+end
 
 function M.gh_workflow_dispatch()
-  if not cache.is_cached("gh.workflows") then
+  if not cache.is_cached(workflows_cache_key()) then
     vim.notify("Loading workflows...", vim.log.levels.INFO, notify_opts)
   end
 
@@ -337,9 +360,7 @@ function M.gh_workflow_dispatch()
         info_label = "Dispatching " .. item._name .. " on " .. branch .. "...",
         success_label = "Triggered " .. item._name .. " on " .. branch,
         failed_label = "Failed to dispatch workflow: ",
-        on_success = function()
-          cache.invalidate_pattern("gh.runs")
-        end,
+        on_success = invalidate_runs,
       })
     end, {
       title = "  Run workflow ",

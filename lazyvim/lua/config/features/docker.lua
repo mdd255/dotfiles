@@ -34,12 +34,38 @@ local open_image_picker
 
 local function container_mutate_success()
   cache.evict_pattern("docker.containers")
-  vim.schedule(open_container_picker)
+  open_container_picker()
 end
 
 local function image_mutate_success()
   cache.evict_pattern("docker.images")
-  vim.schedule(open_image_picker)
+  open_image_picker()
+end
+
+-- Runs `on_done` once after `n` commands have finished (success or failure),
+-- if at least one succeeded. Returns per-command on_success/on_failure hooks.
+local function once_after(n, on_done)
+  local pending, any_ok = n, false
+
+  local function finish(ok)
+    any_ok = any_ok or ok
+    pending = pending - 1
+
+    if pending == 0 and any_ok then
+      on_done()
+    end
+  end
+
+  return function()
+    finish(true)
+  end, function()
+    finish(false)
+  end
+end
+
+local function notify_fetch_failed()
+  -- failed fetches are negatively cached for 60s, so say so instead of silently returning
+  vim.notify("No data (fetch failed, retry in up to 60s)", vim.log.levels.WARN, notify_opts)
 end
 
 local CONTAINER_FILTERS = {
@@ -77,6 +103,8 @@ local function run_container_action(action_key, containers)
 
   if def then
     local function run_all()
+      local on_success, on_failure = once_after(#containers, container_mutate_success)
+
       for _, c in ipairs(containers) do
         local args = vim.list_extend({ "docker" }, def.args)
         table.insert(args, c.ID)
@@ -86,7 +114,8 @@ local function run_container_action(action_key, containers)
           info_label = def.verb .. " " .. c.Names .. "...",
           success_label = def.past .. " " .. c.Names,
           failed_label = "Failed to " .. action_key .. " " .. c.Names .. ": ",
-          on_success = container_mutate_success,
+          on_success = on_success,
+          on_failure = on_failure,
         })
       end
     end
@@ -119,9 +148,12 @@ local function run_container_action(action_key, containers)
       term_cmd("docker inspect " .. vim.fn.shellescape(c.Names) .. " | less")
     end
   elseif action_key == "rename" then
+    local on_success, on_failure = once_after(#containers, container_mutate_success)
+
     for _, c in ipairs(containers) do
       custom_input("  Rename " .. c.Names .. ":", { default = c.Names }, function(new_name)
         if not new_name or new_name == "" or new_name == c.Names then
+          on_failure()
           return
         end
 
@@ -129,7 +161,8 @@ local function run_container_action(action_key, containers)
           notify = notify_opts,
           success_label = "Renamed " .. c.Names .. " → " .. new_name,
           failed_label = "Failed to rename: ",
-          on_success = container_mutate_success,
+          on_success = on_success,
+          on_failure = on_failure,
         })
       end)
     end
@@ -149,17 +182,18 @@ local function fetch_containers_raw(filter_args, callback)
   utils.system_async(cmd, notify_opts, "Failed to list containers", parse_json_lines)(callback)
 end
 
-local _container_fetchers = cache.wrap_filters(CONTAINER_FILTERS, 30000, function(f)
+local function container_cache_key(f)
   return "docker.containers." .. table.concat(f.args, "_")
-end, function(f)
+end
+
+local _container_fetchers = cache.wrap_filters(CONTAINER_FILTERS, 30000, container_cache_key, function(f)
   return function(cb)
     fetch_containers_raw(f.args, cb)
   end
 end)
 
-local function get_containers(filter_args, callback)
-  local key = "docker.containers." .. table.concat(filter_args, "_")
-  _container_fetchers[key](callback)
+local function get_containers(f, callback)
+  _container_fetchers[container_cache_key(f)](callback)
 end
 
 local function container_preview(c)
@@ -178,9 +212,7 @@ end
 open_container_picker = function(filter_idx)
   filter_idx = filter_idx or 1
   local f = CONTAINER_FILTERS[filter_idx]
-  local container_key = "docker.containers." .. table.concat(f.args, "_")
-
-  if not cache.is_cached(container_key) then
+  if not cache.is_cached(container_cache_key(f)) then
     vim.notify("Loading containers...", vim.log.levels.INFO, notify_opts)
   end
 
@@ -208,8 +240,9 @@ open_container_picker = function(filter_idx)
     end
   end
 
-  get_containers(f.args, function(containers)
+  get_containers(f, function(containers)
     if not containers then
+      notify_fetch_failed()
       return
     end
 
@@ -260,7 +293,7 @@ open_container_picker = function(filter_idx)
         refresh = make_refresh_action(function()
           cache.invalidate_pattern("docker.containers")
         end, function(cb)
-          get_containers(f.args, cb)
+          get_containers(f, cb)
         end, populate_items),
       },
       win = {
@@ -365,13 +398,16 @@ local function run_image_action(action_key, images)
     })
   elseif action_key == "remove_force" then
     utils.confirm_dangerous(" 󰧧 Force-remove " .. #images .. " image(s)?", function()
+      local on_success, on_failure = once_after(#images, image_mutate_success)
+
       for _, img in ipairs(images) do
         exec_async({ "docker", "rmi", "-f", img.ID }, {
           notify = notify_opts,
           info_label = "Force removing " .. image_ref(img) .. "...",
           success_label = "Removed " .. image_ref(img),
           failed_label = "Failed to remove: ",
-          on_success = image_mutate_success,
+          on_success = on_success,
+          on_failure = on_failure,
         })
       end
     end)
@@ -456,6 +492,7 @@ open_image_picker = function()
 
   get_images(function(images)
     if not images then
+      notify_fetch_failed()
       return
     end
 
@@ -546,12 +583,7 @@ local COMPOSE_DOWN_OPTIONS = {
 }
 
 local function show_compose_picker(title, options, on_select)
-  local items = vim.tbl_map(function(opt)
-    return { text = opt.text, _args = opt.args }
-  end, options)
-  utils.menu_picker(items, function(item)
-    on_select({ text = item.text, args = item._args })
-  end, { title = title, width = 0.3, height = 0.25 })
+  utils.menu_picker(options, on_select, { title = title, width = 0.3, height = 0.25 })
 end
 
 function M.docker_compose_up()

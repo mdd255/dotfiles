@@ -87,20 +87,10 @@ map({
   { "zo", "zm", { modes = { "n", "v" }, desc = "Close all folds" } },
 
   -- expand select
-  {
-    "<Tab>",
-    function()
-      utils.ts_expand()
-    end,
-    { modes = { "n", "v" }, desc = "Expand selection" },
-  },
-  {
-    "<S-Tab>",
-    function()
-      utils.ts_shrink()
-    end,
-    { modes = { "v" }, desc = "Shrink selection" },
-  },
+  -- built-in (nvim 0.12) treesitter node selection: `an` parent node, `in` child node
+  { "<Tab>", "van", { modes = { "n" }, remap = true, desc = "Expand selection" } },
+  { "<Tab>", "an", { modes = { "x" }, remap = true, desc = "Expand selection" } },
+  { "<S-Tab>", "in", { modes = { "x" }, remap = true, desc = "Shrink selection" } },
 })
 
 unmap({

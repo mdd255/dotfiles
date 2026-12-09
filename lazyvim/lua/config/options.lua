@@ -12,9 +12,7 @@ local data_dir = vim.fn.stdpath("data")
 local backup_dir, undo_dir = data_dir .. "/backup", data_dir .. "/undo"
 
 for _, dir in ipairs({ backup_dir, undo_dir }) do
-  if vim.fn.isdirectory(dir) == 0 then
-    vim.fn.mkdir(dir, "p")
-  end
+  vim.fn.mkdir(dir, "p")
 end
 
 vim.opt.backup = true
@@ -27,7 +25,7 @@ vim.opt.wrap = false
 vim.g.diffview_active = false
 vim.opt.spell = false
 vim.opt.signcolumn = "yes"
-vim.opt.statuscolumn = "%=%{v:relnum==0?v:lnum:v:relnum}%s"
+vim.opt.statuscolumn = "%=%l%s"
 
 vim.opt.fillchars = {
   diff = " ",

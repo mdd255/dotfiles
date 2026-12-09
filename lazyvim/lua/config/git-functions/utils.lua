@@ -22,7 +22,8 @@ local BRANCH_TTL_MS = 5 * 60 * 1000
 
 local fetch_current_login = cache.wrap("gh.current_login", GH_TTL_MS, function(callback)
   utils.run({ "gh", "api", "user", "-q", ".login" }, {}, function(result)
-    local login = result.code == 0 and result.stdout:gsub("%s+", "") or ""
+    -- nil on failure so the short negative TTL applies instead of caching "" for GH_TTL_MS
+    local login = result.code == 0 and (result.stdout or ""):gsub("%s+", "") or nil
     callback(login)
   end)
 end)
@@ -54,15 +55,9 @@ local function ssh_agent_has_key(callback)
     return
   end
 
-  local ok, proc = pcall(vim.system, { "ssh-add", "-l" }, {}, function(result)
-    vim.schedule(function()
-      callback(result.code == 0)
-    end)
+  utils.run({ "ssh-add", "-l" }, {}, function(result)
+    callback(result.code == 0)
   end)
-
-  if not ok or not proc then
-    callback(false)
-  end
 end
 
 local function prompt_ssh_passphrase(fn)
@@ -203,21 +198,29 @@ local function branch_picker(opts)
   end)
 end
 
+-- Drop every cache keyed to the active gh account.
+local function on_gh_account_changed()
+  cache.invalidate({ "gh.current_login" })
+  cache.invalidate_pattern("gh.prs")
+  cache.invalidate_pattern("gh.collaborators")
+  cache.invalidate_pattern("gh.runs")
+end
+
 local function ensure_gh_account(callback)
-  vim.system({ "git", "config", "user.name" }, { text = true }, function(git_result)
+  utils.run({ "git", "config", "user.name" }, { text = true }, function(git_result)
     if git_result.code ~= 0 then
-      vim.schedule(callback)
+      callback()
       return
     end
 
     local git_user = vim.trim(git_result.stdout or "")
 
     if git_user == "" then
-      vim.schedule(callback)
+      callback()
       return
     end
 
-    M.run({ "gh", "api", "user", "-q", ".login" }, { text = true }, function(gh_result)
+    utils.run({ "gh", "api", "user", "-q", ".login" }, { text = true }, function(gh_result)
       if gh_result.code ~= 0 then
         Snacks.notify(
           "gh auth check failed, skipping account switch: " .. vim.trim(gh_result.stderr or ""),
@@ -234,45 +237,39 @@ local function ensure_gh_account(callback)
         return
       end
 
-      vim.system({ "gh", "auth", "switch", "--user", git_user }, { text = true }, function(switch_result)
-        vim.schedule(function()
-          if switch_result.code ~= 0 then
+      utils.run({ "gh", "auth", "switch", "--user", git_user }, { text = true }, function(switch_result)
+        if switch_result.code ~= 0 then
+          Snacks.notify(
+            string.format("gh switch failed: '%s' not found", git_user),
+            { level = vim.log.levels.WARN, title = "gh auth" }
+          )
+          callback()
+          return
+        end
+
+        -- gh auth switch can exit 0 without changing who API calls use
+        -- (e.g. GH_TOKEN/GITHUB_TOKEN env var pins the account) so verify.
+        utils.run({ "gh", "api", "user", "-q", ".login" }, { text = true }, function(verify_result)
+          local verified_user = vim.trim(verify_result.stdout or "")
+
+          if verify_result.code == 0 and verified_user == git_user then
+            on_gh_account_changed()
+
             Snacks.notify(
-              string.format("gh switch failed: '%s' not found", git_user),
-              { level = vim.log.levels.WARN, title = "gh auth" }
+              string.format("gh: %s → %s", gh_user, git_user),
+              { level = vim.log.levels.INFO, title = "gh auth" }
             )
-            callback()
-            return
+          else
+            Snacks.notify(
+              string.format(
+                "gh switch reported success but still authenticated as '%s' — check GH_TOKEN/GITHUB_TOKEN env var",
+                verified_user ~= "" and verified_user or gh_user
+              ),
+              { level = vim.log.levels.ERROR, title = "gh auth" }
+            )
           end
 
-          -- gh auth switch can exit 0 without changing who API calls use
-          -- (e.g. GH_TOKEN/GITHUB_TOKEN env var pins the account) so verify.
-          vim.system({ "gh", "api", "user", "-q", ".login" }, { text = true }, function(verify_result)
-            vim.schedule(function()
-              local verified_user = vim.trim(verify_result.stdout or "")
-
-              if verify_result.code == 0 and verified_user == git_user then
-                cache.invalidate({ "gh.current_login" })
-                cache.invalidate_pattern("gh.prs")
-                cache.invalidate_pattern("gh.collaborators")
-
-                Snacks.notify(
-                  string.format("gh: %s → %s", gh_user, git_user),
-                  { level = vim.log.levels.INFO, title = "gh auth" }
-                )
-              else
-                Snacks.notify(
-                  string.format(
-                    "gh switch reported success but still authenticated as '%s' — check GH_TOKEN/GITHUB_TOKEN env var",
-                    verified_user ~= "" and verified_user or gh_user
-                  ),
-                  { level = vim.log.levels.ERROR, title = "gh auth" }
-                )
-              end
-
-              callback()
-            end)
-          end)
+          callback()
         end)
       end)
     end)
@@ -288,5 +285,6 @@ M.with_ssh_passphrase = with_ssh_passphrase
 M.get_branches = get_branches
 M.branch_picker = branch_picker
 M.ensure_gh_account = ensure_gh_account
+M.on_gh_account_changed = on_gh_account_changed
 
 return M

@@ -28,18 +28,24 @@ end
 
 local function run_lsp_action(action_key, clients)
   if action_key == "stop" then
-    for _, client in ipairs(clients) do
-      vim.lsp.stop_client(client.id, true)
-      vim.notify("Stopped LSP " .. client.name, vim.log.levels.INFO, notify_opts)
+    for _, item in ipairs(clients) do
+      local client = vim.lsp.get_client_by_id(item.id)
+
+      if client then
+        client:stop(true)
+        vim.notify("Stopped LSP " .. item.name, vim.log.levels.INFO, notify_opts)
+      end
     end
   elseif action_key == "restart" then
-    for _, client in ipairs(clients) do
-      local name = client.name
-      vim.lsp.stop_client(client.id, true)
-      vim.defer_fn(function()
-        vim.cmd("e")
-        vim.notify("Restarted LSP " .. name, vim.log.levels.INFO, notify_opts)
-      end, 200)
+    -- :lsp restart works per config name, so restart each name once
+    local seen = {}
+
+    for _, item in ipairs(clients) do
+      if not seen[item.name] then
+        seen[item.name] = true
+        vim.cmd("lsp restart " .. item.name)
+        vim.notify("Restarted LSP " .. item.name, vim.log.levels.INFO, notify_opts)
+      end
     end
   end
 end

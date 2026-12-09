@@ -70,7 +70,7 @@ o.bind("ALT + K", "Events", script .. "/khal-view.js")
 o.bind("SUPER + O", "Reminders", script .. "/reminder.js")
 o.bind("SUPER + V", "VPN toggle", script .. "/vpn.js toggle")
 o.bind("SUPER + B", "Browser profile", script .. "/browser.js")
-o.bind("ALT + W", "Editor", script .. "/editor.js")
+o.bind("ALT + W", "Editor", "neovide")
 o.bind("SUPER + SPACE", "Change method", script .. "/fcit5-custom.js")
 o.bind("CTRL + SUPER + SPACE", "Switch keyboard layout", script .. "/kb-layout.js")
 
@@ -141,7 +141,7 @@ local function universal_clipboard_shortcut(default_mods, default_key, native_mo
 		-- Neovide maps Alt+C/X/A/V itself (lazyvim/lua/config/linux.lua), like terminals.
 		if
 			window
-			and (active_window_is_terminal(window) or (window.class:find("^code%-") or window.class:find("^neovide")))
+			and (active_window_is_terminal(window) or window.class:find("^neovide"))
 		then
 			send_shortcut_once(native_mods, native_key)()
 		else

@@ -83,6 +83,10 @@ local function setup_cursor_options()
   if no_number then
     vim.opt_local.statuscolumn = ""
     vim.opt_local.signcolumn = "no"
+  else
+    -- window-local values persist across buffers: undo a previous blacklisted buffer's override
+    vim.opt_local.statuscolumn = vim.go.statuscolumn
+    vim.opt_local.signcolumn = vim.go.signcolumn
   end
 
   vim.opt_local.cursorline = cursorline_blacklist[ft] ~= true
@@ -158,6 +162,30 @@ local function close_blank_tabs()
   end
 end
 
+-- drop buffers and LSP clients that belong outside the session's cwd
+local function cleanup_stale_buffers_and_clients()
+  local cwd = vim.uv.cwd()
+  local cwd_prefix = cwd .. "/"
+
+  for _, buf in ipairs(vim.api.nvim_list_bufs()) do
+    if vim.api.nvim_buf_is_loaded(buf) and not vim.bo[buf].modified then
+      local name = vim.api.nvim_buf_get_name(buf)
+
+      if name ~= "" and name ~= cwd and not vim.startswith(name, cwd_prefix) then
+        pcall(vim.api.nvim_buf_delete, buf, { force = true })
+      end
+    end
+  end
+
+  for _, client in ipairs(vim.lsp.get_clients()) do
+    local root = client.root_dir
+
+    if root and root ~= cwd and not vim.startswith(root, cwd_prefix) then
+      client:stop(true)
+    end
+  end
+end
+
 local session_cleanup_pending = false
 
 vim.api.nvim_create_autocmd("SessionLoadPost", {
@@ -173,6 +201,7 @@ vim.api.nvim_create_autocmd("SessionLoadPost", {
     vim.defer_fn(function()
       session_cleanup_pending = false
       close_blank_tabs()
+      cleanup_stale_buffers_and_clients()
     end, 100)
 
     vim.defer_fn(function()
@@ -181,39 +210,14 @@ vim.api.nvim_create_autocmd("SessionLoadPost", {
   end,
 })
 
-vim.api.nvim_create_autocmd("SessionLoadPost", {
-  group = vim.api.nvim_create_augroup("LspStaleClientCleanup", { clear = true }),
-  callback = function()
-    local cwd = vim.uv.cwd()
-    local cwd_prefix = cwd .. "/"
-
-    for _, buf in ipairs(vim.api.nvim_list_bufs()) do
-      if vim.api.nvim_buf_is_loaded(buf) and not vim.bo[buf].modified then
-        local name = vim.api.nvim_buf_get_name(buf)
-
-        if name ~= "" and name ~= cwd and not vim.startswith(name, cwd_prefix) then
-          vim.api.nvim_buf_delete(buf, { force = true })
-        end
-      end
-    end
-
-    for _, client in ipairs(vim.lsp.get_clients()) do
-      local root = client.root_dir
-
-      if root and root ~= cwd and not vim.startswith(root, cwd_prefix) then
-        vim.lsp.stop_client(client.id, true)
-      end
-    end
-  end,
-})
-
--- package.json helpers: load on first JS/TS/JSON buffer
+-- package.json helpers: attach keymaps to JS/TS/JSON buffers
 vim.api.nvim_create_autocmd("FileType", {
   group = vim.api.nvim_create_augroup("PkgJsonLazyLoad", { clear = true }),
   pattern = { "typescript", "javascript", "typescriptreact", "javascriptreact", "json" },
-  once = true,
   callback = function(ev)
-    require("config.features.package-json")
-    vim.api.nvim_exec_autocmds("FileType", { group = "PkgJsonKeymaps", buffer = ev.buf })
+    require("config.features.package-json").attach(ev.buf)
   end,
 })
+
+-- background lazy + mason update, at most once a day
+require("config.updater").schedule_daily()

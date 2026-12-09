@@ -13,13 +13,10 @@ local MAX_HISTORY = 20
 
 -- ── Utilities ───────────────────────────────────────────────────────────────
 
-local function find_pkg_root()
-  local base = vim.fn.expand("%:p:h")
-
-  if base == "" then
-    base = "."
-  end
-
+---@param buf? integer  buffer whose file locates package.json (default: current)
+local function find_pkg_root(buf)
+  local name = vim.api.nvim_buf_get_name(buf or 0)
+  local base = name ~= "" and vim.fn.fnamemodify(name, ":p:h") or "."
   local path = vim.fn.findfile("package.json", base .. ";")
 
   if path == "" then
@@ -259,17 +256,10 @@ local function run_package_action(action_key, packages, root, pm)
       info_label = verb .. " " .. table.concat(names, ", ") .. "...",
       success_label = action_key .. " done: " .. table.concat(names, ", "),
       failed_label = "Failed to " .. action_key .. ": ",
-      on_success = function()
-        vim.schedule(open_packages_picker)
-      end,
+      cwd = root,
+      on_success = open_packages_picker,
     })
   end
-end
-
-local function show_action_picker(selected, root, pm)
-  utils.menu_picker(PACKAGE_ACTIONS, function(item)
-    run_package_action(item.key, selected, root, pm)
-  end)
 end
 
 open_packages_picker = function()
@@ -368,7 +358,9 @@ open_packages_picker = function()
       end
 
       vim.schedule(function()
-        show_action_picker(selected, root, pm)
+        utils.action_menu(PACKAGE_ACTIONS, selected, function(key, packages)
+          run_package_action(key, packages, root, pm)
+        end)
       end)
     end,
   })
@@ -508,23 +500,19 @@ end
 
 -- ── Setup ─────────────────────────────────────────────────────────────────────
 
-function M.setup()
-  vim.api.nvim_create_autocmd("FileType", {
-    group = vim.api.nvim_create_augroup("PkgJsonKeymaps", { clear = true }),
-    pattern = { "typescript", "javascript", "typescriptreact", "javascriptreact", "json" },
-    callback = function(ev)
-      if not find_pkg_root() then
-        return
-      end
+--- Set buffer-local npm keymaps on `buf` if its file sits under a package.json.
+--- Called from the FileType autocmd in config/autocmds.lua.
+---@param buf integer
+function M.attach(buf)
+  if not find_pkg_root(buf) then
+    return
+  end
 
-      local buf = { buffer = ev.buf, silent = true }
-      vim.keymap.set("n", "<Leader>pp", M.pick_packages, vim.tbl_extend("force", buf, { desc = "npm: packages" }))
-      vim.keymap.set("n", "<Leader>ps", M.pick_scripts, vim.tbl_extend("force", buf, { desc = "npm: scripts" }))
-      vim.keymap.set("n", "<Leader>po", M.rerun_last, vim.tbl_extend("force", buf, { desc = "npm: rerun last" }))
-      vim.keymap.set("n", "<Leader>pl", M.toggle_output, vim.tbl_extend("force", buf, { desc = "npm: toggle output" }))
-    end,
-  })
+  local opts = { buffer = buf, silent = true }
+  vim.keymap.set("n", "<Leader>pp", M.pick_packages, vim.tbl_extend("force", opts, { desc = "npm: packages" }))
+  vim.keymap.set("n", "<Leader>ps", M.pick_scripts, vim.tbl_extend("force", opts, { desc = "npm: scripts" }))
+  vim.keymap.set("n", "<Leader>po", M.rerun_last, vim.tbl_extend("force", opts, { desc = "npm: rerun last" }))
+  vim.keymap.set("n", "<Leader>pl", M.toggle_output, vim.tbl_extend("force", opts, { desc = "npm: toggle output" }))
 end
 
-M.setup()
 return M

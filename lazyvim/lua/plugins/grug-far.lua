@@ -8,9 +8,9 @@ return {
     startInInsertMode = false,
     headerMaxWidth = 80,
     showCompactInputs = true,
-    astgreg = { placeholders = { enabled = false } },
     engines = {
-      placeholders = { enabled = false },
+      ripgrep = { placeholders = { enabled = false } },
+      astgrep = { placeholders = { enabled = false } },
     },
     keymaps = {
       help = { n = "/" },

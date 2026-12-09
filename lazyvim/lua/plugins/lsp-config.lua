@@ -13,6 +13,11 @@ return {
     "neovim/nvim-lspconfig",
     keys = false,
     opts = {
+      -- clangd inlay hints off by filetype: overriding clangd's on_attach would drop
+      -- lspconfig's LspClangdSwitchSourceHeader / LspClangdShowSymbolInfo commands
+      inlay_hints = {
+        exclude = { "vue", "c", "cpp", "objc", "objcpp", "cuda" },
+      },
       servers = {
         ["*"] = {
           keys = false,
@@ -29,25 +34,20 @@ return {
         },
         biome = {
           cmd = { "biome", "lsp-proxy", "--watcher-kind=none" },
-          single_file_support = true,
-          root_markers = { "biome.json", "biome.jsonc", ".git" },
           on_attach = disable_capabilities({ "definitionProvider" }),
         },
-        clangd = {
-          on_attach = disable_capabilities({ "inlayHintProvider" }),
-        },
+        clangd = {},
         tsc = {
           cmd = { "tsc", "--lsp", "--stdio" },
           cmd_env = { GOMEMLIMIT = "6GiB" },
-          on_attach = function(client, _)
-            for _, cap in ipairs({
+          on_attach = function(client, bufnr)
+            disable_capabilities({
               "documentFormattingProvider",
               "documentRangeFormattingProvider",
               "documentHighlightProvider",
               "inlayHintProvider",
-            }) do
-              client.server_capabilities[cap] = false
-            end
+            })(client, bufnr)
+            -- must be nil (not false): the semantic tokens module indexes the table
             client.server_capabilities.semanticTokensProvider = nil
           end,
         },

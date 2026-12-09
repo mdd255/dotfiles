@@ -56,10 +56,6 @@ local function second_stage(match, state, extra)
   }, extra or {}))
 end
 
-local function jump_action(match, state)
-  second_stage(match, state)
-end
-
 local function create_text_object_action(op, text_obj)
   return function(match, state)
     second_stage(match, state, {
@@ -112,7 +108,7 @@ local function word_boundary(pattern)
         format = format_first_match,
       },
       pattern = pattern,
-      action = jump_action,
+      action = second_stage,
       labeler = labeler,
     })
   end

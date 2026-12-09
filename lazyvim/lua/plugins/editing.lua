@@ -1,13 +1,7 @@
 return {
   {
     "folke/persistence.nvim",
-    event = "BufReadPre",
-    opts = {},
     keys = false,
-  },
-  {
-    "folke/ts-comments.nvim",
-    event = "VeryLazy",
   },
   {
     "chrisgrieser/nvim-recorder",
@@ -19,6 +13,7 @@ return {
       mapping = {
         startStopRecording = "Q",
         playMacro = "q",
+        -- "_" is deliberately shared by these three actions (intentional)
         editMacro = "_",
         yankMacro = "_",
         deleteAllMacros = "_",

@@ -570,9 +570,7 @@ local function handle_pr_action(action_key, pr)
       failed_label = "Failed to checkout for diff: ",
       on_success = function()
         invalidate_current_branch()
-        vim.schedule(function()
-          vim.cmd("DiffviewOpen " .. pr.baseRefName .. "...HEAD")
-        end)
+        vim.cmd("DiffviewOpen " .. pr.baseRefName .. "...HEAD")
       end,
     })
   elseif action_key == "merge" then
@@ -704,7 +702,9 @@ local function handle_pr_action(action_key, pr)
   end
 end
 
-local function show_pr_actions(pr)
+local function show_pr_actions(pr_item)
+  local pr = pr_item._pr
+
   utils.run({ "gh", "pr", "view", tostring(pr.number), "--json", "reviewThreads" }, {}, function(result)
     local unresolved = 0
 
@@ -729,69 +729,19 @@ local function show_pr_actions(pr)
       title_hl = HL.muted
     end
 
-    local labels_str = #pr.labels > 0
-        and table.concat(
-          vim.tbl_map(function(l)
-            return l.name
-          end, pr.labels),
-          ", "
-        )
-      or "—"
-
-    local approvals = count_approvals(pr)
-    local approval_suffix = (pr.reviewDecision == "APPROVED" and approvals > 0) and (" (" .. approvals .. ")") or ""
-
-    local pr_preview = string.format(
-      "# #%d %s\n\n**Author:** %s  **Branch:** `%s` → `%s`\n**Merge:** %s  **Review:** %s\n**Labels:** %s\n**+%d -%d** (%d files)\n\n## 󰆈 Activity\n\n%s\n\n---\n\n%s",
-      pr.number,
-      pr.title,
-      pr.author.login,
-      pr.headRefName,
-      pr.baseRefName,
-      pr.mergeStateStatus or "UNKNOWN",
-      (pr.reviewDecision or "none") .. approval_suffix,
-      labels_str,
-      pr.additions,
-      pr.deletions,
-      pr.changedFiles,
-      format_pr_activity(pr),
-      pr.body ~= "" and pr.body or "_No description_"
-    )
-
+    -- reuse the preview already rendered by format_pr_items
     local items = {}
 
     for _, a in ipairs(PR_ACTIONS) do
-      table.insert(items, {
-        text = a.text,
-        key = a.key,
-        hl = a.hl,
-        preview = { text = pr_preview, ft = "markdown" },
-      })
+      table.insert(items, { text = a.text, key = a.key, hl = a.hl, preview = pr_item.preview })
     end
 
-    snacks.picker.pick({
-      finder = function()
-        return items
-      end,
-      format = function(item, _)
-        return { { item.text, item.hl or "Normal" } }
-      end,
+    utils.action_menu(items, pr, handle_pr_action, {
+      title = { { title, title_hl } },
+      width = 0.8,
+      height = 0.65,
       preview = "preview",
-      layout = custom_layout({
-        title = { { title, title_hl } },
-        width = 0.8,
-        height = 0.65,
-        preview = true,
-      }),
-      confirm = function(picker, item)
-        picker:close()
-
-        if item then
-          vim.schedule(function()
-            handle_pr_action(item.key, pr)
-          end)
-        end
-      end,
+      show_preview = true,
     })
   end)
 end
@@ -801,6 +751,7 @@ local function open_gh_pr()
 
   get_gh_prs(f, function(prs)
     if not prs then
+      vim.notify("No PR data (fetch failed, retry in a minute)", vim.log.levels.WARN, notify_opts)
       return
     end
 
@@ -850,7 +801,13 @@ local function open_gh_pr()
         refresh = make_refresh_action(function()
           cache.invalidate_pattern("gh.prs")
         end, function(cb)
-          get_gh_prs(PR_FILTERS[pr_filter_idx], cb)
+          get_gh_prs(PR_FILTERS[pr_filter_idx], function(data)
+            if not data then
+              vim.notify("No PR data (fetch failed, <C-k> to retry)", vim.log.levels.WARN, notify_opts)
+            end
+
+            cb(data)
+          end)
         end, function(data)
           items = format_pr_items(data)
         end),
@@ -868,7 +825,7 @@ local function open_gh_pr()
 
         if item then
           vim.schedule(function()
-            show_pr_actions(item._pr)
+            show_pr_actions(item)
           end)
         end
       end,
@@ -887,10 +844,13 @@ function M.gh_switch_account()
 
   get_gh_accounts(function(accounts)
     if not accounts then
+      vim.notify("No GitHub account data (fetch failed, retry in a minute)", vim.log.levels.WARN, notify_opts)
       return
     end
 
     fetch_current_login(function(current_login)
+      current_login = current_login or ""
+
       local filtered = vim.tbl_filter(function(account)
         return account ~= current_login
       end, accounts)
@@ -929,12 +889,7 @@ function M.gh_switch_account()
             info_label = "Switching to " .. item.text .. "...",
             success_label = "Switched to " .. item.text,
             failed_label = "Failed to switch account: ",
-            on_success = function()
-              cache.invalidate({ "gh.current_login" })
-              cache.invalidate_pattern("gh.prs")
-              cache.invalidate_pattern("gh.collaborators")
-              fetch_collaborators(function() end)
-            end,
+            on_success = shared.on_gh_account_changed,
           })
         end,
       })
@@ -950,33 +905,45 @@ end
 
 function M._create_pr_flow()
   local function push_diagnostics()
-    local function run(cmd)
-      local ok, res = pcall(function()
-        return vim.system(cmd, { text = true, timeout = 8000 }):wait()
+    local function run(cmd, cb)
+      utils.run(cmd, { text = true, timeout = 8000 }, function(res)
+        local out = vim.trim((res.stderr or "") .. "\n" .. (res.stdout or ""))
+        cb(out ~= "" and out or ("(no output, exit " .. res.code .. ")"))
       end)
+    end
 
-      if not ok or not res then
-        return "(failed to run)"
+    -- url first (the ssh check needs its host), then the rest in parallel; one notify at the end
+    run({ "git", "remote", "get-url", "origin" }, function(url)
+      local host = url:match("^[^@]+@([^:]+):") or url:match("^ssh://[^@]*@?([^/:]+)")
+      local checks = {
+        { label = "branch", cmd = { "git", "status", "-sb", "--porcelain" }, first_line = true },
+        { label = "upstream", cmd = { "git", "rev-parse", "--abbrev-ref", "@{u}" } },
+        { label = "ssh-add -l", cmd = { "ssh-add", "-l" } },
+      }
+
+      if host then
+        table.insert(checks, {
+          label = "ssh -T " .. host,
+          cmd = { "ssh", "-T", "-o", "BatchMode=yes", "-o", "ConnectTimeout=5", host },
+        })
       end
 
-      local out = vim.trim((res.stderr or "") .. "\n" .. (res.stdout or ""))
-      return out ~= "" and out or ("(no output, exit " .. res.code .. ")")
-    end
+      local results = {}
+      local pending = #checks
 
-    local url = vim.trim(run({ "git", "remote", "get-url", "origin" }))
-    local host = url:match("^[^@]+@([^:]+):") or url:match("^ssh://[^@]*@?([^/:]+)")
-    local lines = {
-      "remote origin: " .. url,
-      "branch: " .. run({ "git", "status", "-sb", "--porcelain" }):match("^[^\n]*"),
-      "upstream: " .. run({ "git", "rev-parse", "--abbrev-ref", "@{u}" }),
-      "ssh-add -l: " .. run({ "ssh-add", "-l" }),
-    }
+      for i, check in ipairs(checks) do
+        run(check.cmd, function(out)
+          results[i] = check.label .. ": " .. (check.first_line and out:match("^[^\n]*") or out)
+          pending = pending - 1
 
-    if host then
-      table.insert(lines, "ssh -T " .. host .. ": " .. run({ "ssh", "-T", "-o", "BatchMode=yes", "-o", "ConnectTimeout=5", host }))
-    end
-
-    vim.notify("Push diagnostics:\n" .. table.concat(lines, "\n"), vim.log.levels.WARN, notify_opts)
+          if pending == 0 then
+            local lines = { "remote origin: " .. url }
+            vim.list_extend(lines, results)
+            vim.notify("Push diagnostics:\n" .. table.concat(lines, "\n"), vim.log.levels.WARN, notify_opts)
+          end
+        end)
+      end
+    end)
   end
 
   local function create_pr_with_gh(data)
@@ -1011,23 +978,22 @@ function M._create_pr_flow()
         on_success = function()
           cleanup()
 
-          shared.ensure_gh_account(function()
-            vim.notify("PR Creating...", vim.log.levels.INFO, notify_opts)
+          -- gh account was already ensured by M.create_pr
+          vim.notify("PR Creating...", vim.log.levels.INFO, notify_opts)
 
-            exec_async(args, {
-              notify = notify_opts,
-              success_label = "PR created successfully: ",
-              failed_label = "Failed to create PR: ",
-              on_success = function()
-                vim.cmd("stopinsert")
-                cache.evict_pattern("gh.prs")
-                vim.schedule(open_gh_pr)
-              end,
-              on_failure = function()
-                vim.notify("Command:\n" .. cmd_str, vim.log.levels.WARN, notify_opts)
-              end,
-            })
-          end)
+          exec_async(args, {
+            notify = notify_opts,
+            success_label = "PR created successfully: ",
+            failed_label = "Failed to create PR: ",
+            on_success = function()
+              vim.cmd("stopinsert")
+              cache.evict_pattern("gh.prs")
+              vim.schedule(open_gh_pr)
+            end,
+            on_failure = function()
+              vim.notify("Command:\n" .. cmd_str, vim.log.levels.WARN, notify_opts)
+            end,
+          })
         end,
         on_failure = function()
           cleanup()

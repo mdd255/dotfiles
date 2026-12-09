@@ -1,6 +1,12 @@
 local logo = require("config.logo")
 local utils = require("config.utils")
-local custom_layout = utils.custom_layout
+
+-- resolved on every picker open, so sizes follow the current UI dimensions
+local function custom_layout(opts)
+  return function()
+    return utils.custom_layout(opts)
+  end
+end
 
 return {
   "folke/snacks.nvim",
@@ -101,7 +107,7 @@ return {
             return
           end
 
-          vim.fn.histdel("cmd", "^" .. vim.pesc(item.cmd) .. "$")
+          vim.fn.histdel("cmd", "\\V\\^" .. vim.fn.escape(item.cmd, "\\") .. "\\$")
           picker:refresh()
         end,
       },
@@ -311,9 +317,20 @@ return {
       },
     },
     dashboard = {
+      -- letters instead of digits, colemak home-row first; snacks drops hjklq itself
+      autokeys = "arstdhiowfpgjluy;",
       preset = {
+        -- uppercase keys so they never take a letter from the project autokeys
         keys = {
-          { icon = "", key = "o", desc = "Restore Session", section = "session" },
+          { icon = "󰚰", key = "<Tab>", desc = "Restore Session", section = "session" },
+          {
+            icon = "󰁡",
+            key = "<Space>",
+            desc = "Update (plugins + mason)",
+            action = function()
+              require("config.updater").update_all()
+            end,
+          },
           { icon = "", key = "q", desc = "Quit", action = ":qa" },
         },
         header = logo,
@@ -342,9 +359,9 @@ return {
       },
       sections = {
         { section = "header" },
-        { icon = "", title = "Menu", section = "keys", indent = 5, padding = 1, gap = 0 },
-        { icon = "", title = "Recent Projects", section = "projects", indent = 5, padding = 1, gap = 0 },
-        { icon = "", title = "Recent Files", section = "recent_files", indent = 5, padding = 1, gap = 0 },
+        { section = "startup", padding = 1 },
+        { icon = "", title = "Recent Projects", section = "projects", limit = 15, indent = 5, padding = 1 },
+        { section = "keys" },
       },
     },
   },

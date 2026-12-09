@@ -13,12 +13,14 @@ local function _do_fetch(key, fn)
     return
   end
 
-  _cache[key] = { data = nil, ts = 0, inflight = true, waiters = entry and entry.waiters or {} }
+  -- Per-fetch token: a fetch superseded by invalidate must not write into the newer entry
+  local gen = {}
+  _cache[key] = { data = nil, ts = 0, inflight = true, waiters = entry and entry.waiters or {}, gen = gen }
 
   fn(function(data)
     local e = _cache[key]
 
-    if e then
+    if e and e.gen == gen then
       e.data = data
       e.ts = uv.now()
       e.inflight = false
@@ -75,30 +77,40 @@ function M.wrap_filters(filters, ttl, key_fn, fetcher_fn)
   return fetchers
 end
 
+local function _invalidate_key(k)
+  local entry = _cache[k]
+  local reg = _registry[k]
+  _cache[k] = nil
+
+  if entry and entry.inflight then
+    local waiters = entry.waiters or {}
+
+    if reg then
+      -- Restart now so current waiters get fresh data; the stale fetch is dropped by its gen token
+      _cache[k] = { data = nil, ts = 0, inflight = false, waiters = waiters }
+      _do_fetch(k, reg.fn)
+    else
+      for _, w in ipairs(waiters) do
+        vim.schedule(function()
+          w(nil)
+        end)
+      end
+    end
+  elseif reg then
+    local fn = reg.fn
+    vim.schedule(function()
+      _do_fetch(k, fn)
+    end)
+  end
+end
+
 function M.invalidate(keys)
   if type(keys) == "string" then
     keys = { keys }
   end
 
   for _, k in ipairs(keys) do
-    local entry = _cache[k]
-    _cache[k] = nil
-
-    if entry and entry.inflight then
-      for _, w in ipairs(entry.waiters or {}) do
-        vim.schedule(function()
-          w(nil)
-        end)
-      end
-    else
-      local reg = _registry[k]
-      if reg then
-        local key, fn = k, reg.fn
-        vim.schedule(function()
-          _do_fetch(key, fn)
-        end)
-      end
-    end
+    _invalidate_key(k)
   end
 end
 
@@ -111,33 +123,16 @@ function M.evict_pattern(prefix)
 end
 
 function M.invalidate_pattern(prefix)
-  local to_reload = {}
+  local keys = {}
 
-  for k, entry in pairs(_cache) do
+  -- collect first: _invalidate_key mutates _cache
+  for k in pairs(_cache) do
     if k:sub(1, #prefix) == prefix then
-      if entry.inflight then
-        for _, w in ipairs(entry.waiters or {}) do
-          vim.schedule(function()
-            w(nil)
-          end)
-        end
-      else
-        table.insert(to_reload, k)
-      end
-      _cache[k] = nil
+      table.insert(keys, k)
     end
   end
 
-  for _, k in ipairs(to_reload) do
-    local reg = _registry[k]
-
-    if reg then
-      local key, fn = k, reg.fn
-      vim.schedule(function()
-        _do_fetch(key, fn)
-      end)
-    end
-  end
+  M.invalidate(keys)
 end
 
 function M.is_cached(key)

@@ -4,6 +4,7 @@ local function DB()
 end
 
 return {
+  -- mdd255/dbab.nvim is the intended fork (blink-cmp's "zerochae/dbab.nvim" dep resolves to it by name)
   "mdd255/dbab.nvim",
   lazy = true,
   keys = {
