@@ -84,6 +84,8 @@ setup-commitlint: ## Install global commitlint and link its config
 setup-tools: ## Link wezterm, kitty, zathura and Claude configs
 	$(call link,$(DOTFILES_DIR)/.wezterm.lua,~/.wezterm.lua)
 	$(call link,$(DOTFILES_DIR)/xkb/colemak-ext.xkb,~/.config/xkb/symbols/colemak-ext.xkb)
+	$(call link,$(DOTFILES_DIR)/xkb/rules/evdev.xml,~/.config/xkb/rules/evdev.xml)
+	$(call link,$(DOTFILES_DIR)/fcitx5/config,~/.config/fcitx5/config)
 	$(call link,$(DOTFILES_DIR)/zathura/zathurarc,~/.config/zathura/zathurarc)
 	mkdir -p ~/.claude ~/.config/kitty
 	$(call link,$(DOTFILES_DIR)/kitty/kitty.conf,~/.config/kitty/kitty.conf)
@@ -91,7 +93,8 @@ setup-tools: ## Link wezterm, kitty, zathura and Claude configs
 		rm -rf ~/.claude/$$f; ln -s $(DOTFILES_DIR)/claude/$$f ~/.claude/$$f; \
 	done
 
-setup-chromium: ## Force extensions and recommend one theme color in all Chromium profiles
+setup-chromium: ## Link Chromium flags, force extensions and recommend one theme color in all Chromium profiles
+	$(call link,$(DOTFILES_DIR)/omarchy/chromium-flags.conf,~/.config/chromium-flags.conf)
 	sudo install -Dm644 $(DOTFILES_DIR)/chromium/extensions.json /etc/chromium/policies/managed/extensions.json
 	sudo rm -f /etc/chromium/policies/managed/color.json
 	sudo install -Dm644 $(DOTFILES_DIR)/chromium/color.json /etc/chromium/policies/recommended/color.json

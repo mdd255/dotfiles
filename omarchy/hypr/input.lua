@@ -2,7 +2,8 @@
 -- See https://wiki.hypr.land/Configuring/Basics/Variables/#input
 hl.config({
 	input = {
-		kb_layout = "us,colemak-ext.xkb",
+		-- kb_layout = "us,colemak-ext.xkb",
+		kb_layout = "us",
 		kb_options = "",
 		kb_variant = "colemak",
 		repeat_rate = 150,

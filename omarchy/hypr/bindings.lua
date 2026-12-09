@@ -71,7 +71,7 @@ o.bind("SUPER + O", "Reminders", script .. "/reminder.js")
 o.bind("SUPER + V", "VPN toggle", script .. "/vpn.js toggle")
 o.bind("SUPER + B", "Browser profile", script .. "/browser.js")
 o.bind("ALT + W", "Editor", "neovide")
-o.bind("SUPER + SPACE", "Change method", script .. "/fcit5-custom.js")
+o.bind("SUPER + SPACE", "Change method", "omarchy-input-method cycle")
 o.bind("CTRL + SUPER + SPACE", "Switch keyboard layout", script .. "/kb-layout.js")
 
 -- Picker

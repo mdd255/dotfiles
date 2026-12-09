@@ -27,7 +27,7 @@
           "interval": 60,
           "onClick": "~/.config/dotfiles/omarchy/scripts/khal-view.js",
           "type": "command",
-          "verticalPadding": 8.75
+          "verticalPadding": 2
         }
       ],
       "right": [
@@ -44,12 +44,7 @@
           "type": "command"
         },
         {
-          "exec": "fcitx5-remote -n | sed -E 's/^bamboo.*/\uf52a/; s/^keyboard-.*/\uf456/'",
-          "fontSize": 14,
-          "id": "input-method",
-          "interval": 3,
-          "onClick": "~/.config/dotfiles/omarchy/scripts/fcit5-custom.js",
-          "type": "command"
+          "id": "omarchy.keyboard-layout"
         },
         {
           "id": "omarchy.audio"
