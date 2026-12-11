@@ -219,5 +219,17 @@ vim.api.nvim_create_autocmd("FileType", {
   end,
 })
 
+-- images: neovide has no kitty graphics, open in the system viewer instead
+vim.api.nvim_create_autocmd("BufReadCmd", {
+  group = vim.api.nvim_create_augroup("ImageExternalOpen", { clear = true }),
+  pattern = { "*.png", "*.jpg", "*.jpeg", "*.gif", "*.webp", "*.bmp", "*.avif", "*.ico" },
+  callback = function(ev)
+    vim.ui.open(ev.file)
+    vim.bo[ev.buf].buftype = "nofile"
+    vim.api.nvim_buf_set_lines(ev.buf, 0, -1, false, { "opened externally: " .. ev.file })
+    vim.bo[ev.buf].modifiable = false
+  end,
+})
+
 -- background lazy + mason update, at most once a day
 require("config.updater").schedule_daily()
