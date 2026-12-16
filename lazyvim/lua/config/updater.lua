@@ -2,7 +2,7 @@
 local M = {}
 
 local uv = vim.uv or vim.loop
-local INTERVAL_S = 24 * 60 * 60
+local INTERVAL_S = 8 * 60 * 60
 local CHECK_EVERY_MS = 60 * 60 * 1000 -- long-running sessions re-check hourly
 local LOCK_STALE_S = 60 * 60
 
@@ -16,9 +16,11 @@ end
 
 local function read_stamp()
   local f = io.open(stamp_file, "r")
+
   if not f then
     return 0
   end
+
   local ts = tonumber(f:read("*l")) or 0
   f:close()
   return ts
@@ -26,6 +28,7 @@ end
 
 local function write_stamp()
   local f = io.open(stamp_file, "w")
+
   if f then
     f:write(tostring(os.time()))
     f:close()
@@ -35,13 +38,17 @@ end
 -- exclusive create, so only one nvim instance runs the update (several open at login)
 local function acquire_lock()
   local stat = uv.fs_stat(lock_file)
+
   if stat and os.time() - stat.mtime.sec > LOCK_STALE_S then
     os.remove(lock_file) -- left behind by a crashed instance
   end
+
   local fd = uv.fs_open(lock_file, "wx", 420)
+
   if not fd then
     return false
   end
+
   uv.fs_close(fd)
   return true
 end
@@ -54,10 +61,12 @@ end
 ---@param on_done? fun(names: string[])
 local function update_mason(on_done)
   local ok, registry = pcall(require, "mason-registry")
+
   if not ok then
     if on_done then
       on_done({})
     end
+
     return
   end
 
@@ -89,29 +98,37 @@ function M.update_all(opts)
 
   local function finish()
     pending = pending - 1
+
     if pending > 0 then
       return
     end
+
     if not show or #summary > 0 then
       notify(#summary > 0 and table.concat(summary, "\n") or "Plugins and mason packages up to date")
     end
+
     if opts.on_done then
       opts.on_done()
     end
   end
 
   local runner = require("lazy").update({ show = show })
+
   runner:wait(function()
     local updated = {}
+
     for _, plugin in pairs(require("lazy.core.config").plugins) do
       local u = plugin._.updated
+
       if u and u.from ~= u.to then
         table.insert(updated, plugin.name)
       end
     end
+
     if #updated > 0 then
       table.insert(summary, "Plugins updated: " .. table.concat(updated, ", "))
     end
+
     finish()
   end)
 
@@ -119,6 +136,7 @@ function M.update_all(opts)
     if #names > 0 then
       table.insert(summary, "Mason updating: " .. table.concat(names, ", "))
     end
+
     finish()
   end)
 end
@@ -131,6 +149,7 @@ local function run_if_due()
   -- stamp first: a failed or interrupted run waits for the next day instead of retrying every hour
   write_stamp()
   local ok, err = pcall(M.update_all, { show = false, on_done = release_lock })
+
   if not ok then
     release_lock()
     notify("Daily update failed: " .. tostring(err), vim.log.levels.ERROR)

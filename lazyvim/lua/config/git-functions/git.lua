@@ -87,7 +87,10 @@ function M.git_checkout_branch()
         notify = notify_opts,
         success_label = "Checked out " .. branch,
         failed_label = "Failed to checkout branch: ",
-        on_success = invalidate_current_branch,
+        on_success = function()
+          invalidate_current_branch()
+          M.git_pull()
+        end,
       })
     end,
   })
