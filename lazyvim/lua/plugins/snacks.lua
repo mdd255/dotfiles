@@ -336,12 +336,25 @@ return {
         header = logo,
       },
       formats = {
+        desc = function(item, ctx)
+          local text = item.desc
+          local width = ctx.width or 0
+          local fill = math.max(width - vim.api.nvim_strwidth(text) - 1, 1)
+          return { { text, hl = "desc" }, { " " .. ("_"):rep(fill), hl = "NonText" } }
+        end,
         file = function(item, ctx)
           local name = vim.fn.fnamemodify(item.file, ":t")
 
           if item.icon == "directory" then
-            local folder = vim.fn.fnamemodify(item.file, ":h:t")
-            return { { folder .. "/", hl = "dir" }, { name, hl = "file" } }
+            -- "<name>____<key>": fill the gap up to the right-aligned key
+            local width = ctx.width or 0
+
+            if width > 2 and vim.api.nvim_strwidth(name) > width - 2 then
+              name = "…" .. name:sub(-(width - 3))
+            end
+
+            local fill = math.max(width - vim.api.nvim_strwidth(name) - 1, 1)
+            return { { name, hl = "file" }, { " " .. ("_"):rep(fill), hl = "NonText" } }
           end
 
           local root = Snacks.git.get_root(item.file)
@@ -359,9 +372,9 @@ return {
       },
       sections = {
         { section = "header" },
-        { section = "startup", padding = 1 },
         { icon = "", title = "Recent Projects", section = "projects", limit = 15, indent = 5, padding = 1 },
         { section = "keys" },
+        { section = "startup", padding = 1 },
       },
     },
   },

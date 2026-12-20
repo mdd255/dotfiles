@@ -94,11 +94,6 @@ local project_name = function()
   return " " .. string.gsub(cwd, "^.*/", "")
 end
 
--- "%=" splits free space; with lualine's own split between c and x, next component lands centered
-local center_marker = function()
-  return "%="
-end
-
 return {
   "nvim-lualine/lualine.nvim",
   config = function()
@@ -110,13 +105,13 @@ return {
         lualine_b = { mode },
         lualine_c = { branch, diff, lsp_status },
         lualine_x = { "searchcount", recorder.recordingStatus, recorder.displaySlots },
-        lualine_y = { diagnostics, "location", "progress" },
+        lualine_y = { diagnostics, file_path, "location", "progress" },
         lualine_z = {},
       },
       tabline = {
-        lualine_a = { project_name },
-        lualine_b = {},
-        lualine_c = { center_marker, file_path },
+        lualine_a = {},
+        lualine_b = { project_name },
+        lualine_c = {},
         lualine_x = {},
         lualine_y = { tabs },
         lualine_z = {},
