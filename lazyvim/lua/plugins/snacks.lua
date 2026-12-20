@@ -373,8 +373,8 @@ return {
       sections = {
         { section = "header" },
         { icon = "", title = "Recent Projects", section = "projects", limit = 15, indent = 5, padding = 1 },
-        { section = "keys" },
-        { section = "startup", padding = 1 },
+        { section = "keys", padding = 2 },
+        { section = "startup" },
       },
     },
   },
