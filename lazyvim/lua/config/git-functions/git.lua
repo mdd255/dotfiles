@@ -9,7 +9,6 @@ local shared = require("config.git-functions.utils")
 local notify_opts = shared.notify_opts
 local fetch_current_branch = shared.fetch_current_branch
 local invalidate_current_branch = shared.invalidate_current_branch
-local with_ssh_passphrase = shared.with_ssh_passphrase
 local branch_picker = shared.branch_picker
 
 local M = {}
@@ -352,17 +351,12 @@ function M.git_restore_all()
 end
 
 function M.git_pull()
-  with_ssh_passphrase(function(env, cleanup)
-    exec_async({ "git", "pull" }, {
-      notify = notify_opts,
-      env = env,
-      info_label = "Pulling...",
-      success_label = "Pull successful",
-      failed_label = "Pull failed: ",
-      on_success = cleanup,
-      on_failure = cleanup,
-    })
-  end)
+  exec_async({ "git", "pull" }, {
+    notify = notify_opts,
+    info_label = "Pulling...",
+    success_label = "Pull successful",
+    failed_label = "Pull failed: ",
+  })
 end
 
 function M.close_diffview()
@@ -377,17 +371,12 @@ function M.git_push(force)
       table.insert(push_args, "--force")
     end
 
-    with_ssh_passphrase(function(env, cleanup)
-      exec_async(push_args, {
-        notify = notify_opts,
-        env = env,
-        info_label = "Pushing to: " .. branch .. "...",
-        success_label = "Pushed to: " .. branch,
-        failed_label = "Failed to push: ",
-        on_success = cleanup,
-        on_failure = cleanup,
-      })
-    end)
+    exec_async(push_args, {
+      notify = notify_opts,
+      info_label = "Pushing to: " .. branch .. "...",
+      success_label = "Pushed to: " .. branch,
+      failed_label = "Failed to push: ",
+    })
   end)
 end
 
@@ -448,17 +437,12 @@ function M.git_diff_branch()
 end
 
 function M.git_fetch()
-  with_ssh_passphrase(function(env, cleanup)
-    exec_async({ "git", "fetch", "--prune" }, {
-      notify = notify_opts,
-      env = env,
-      info_label = "Fetching (prune)...",
-      success_label = "Fetched and pruned remote-tracking refs",
-      failed_label = "Fetch failed: ",
-      on_success = cleanup,
-      on_failure = cleanup,
-    })
-  end)
+  exec_async({ "git", "fetch", "--prune" }, {
+    notify = notify_opts,
+    info_label = "Fetching (prune)...",
+    success_label = "Fetched and pruned remote-tracking refs",
+    failed_label = "Fetch failed: ",
+  })
 end
 
 function M.git_merge_branch()

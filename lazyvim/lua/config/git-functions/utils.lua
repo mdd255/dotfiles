@@ -1,7 +1,6 @@
 -- Shared helpers for git.lua and gh.lua: notify options, current-branch cache,
--- branch listing/picker, SSH passphrase handling, the gh login cache and gh account switching.
+-- branch listing/picker, the gh login cache and gh account switching.
 local utils = require("config.utils")
-local float_input = utils.float_input
 local cache = require("config.cache")
 
 local M = {}
@@ -48,66 +47,6 @@ vim.api.nvim_create_autocmd({ "DirChanged", "FocusGained" }, {
   group = vim.api.nvim_create_augroup("GitCurrentBranchCache", { clear = true }),
   callback = invalidate_current_branch,
 })
-
-local function ssh_agent_has_key(callback)
-  if (vim.env.SSH_AUTH_SOCK or "") == "" then
-    callback(false)
-    return
-  end
-
-  utils.run({ "ssh-add", "-l" }, {}, function(result)
-    callback(result.code == 0)
-  end)
-end
-
-local function prompt_ssh_passphrase(fn)
-  float_input("  SSH passphrase ", { secret = true, border_hl = "FloatBorder" }, function(passphrase)
-    if passphrase == "" then
-      fn(nil, function() end)
-      return
-    end
-
-    local runtime_dir = vim.env.XDG_RUNTIME_DIR
-    local tmp
-    if runtime_dir and runtime_dir ~= "" then
-      tmp = ("%s/nvim-askpass-%d-%d.sh"):format(runtime_dir, vim.fn.getpid(), os.time())
-    else
-      tmp = vim.fn.tempname() .. ".sh"
-    end
-    local uv = vim.uv or vim.loop
-    -- "wx": fail if path exists, so a planted symlink cannot capture the passphrase
-    local fd = uv.fs_open(tmp, "wx", tonumber("700", 8))
-
-    if not fd then
-      vim.notify("Failed to create SSH askpass script", vim.log.levels.ERROR, notify_opts)
-      fn(nil, function() end)
-      return
-    end
-
-    local safe = passphrase:gsub("'", "'\\''")
-    uv.fs_write(fd, "#!/bin/sh\nprintf '%s\\n' '" .. safe .. "'\n")
-    uv.fs_close(fd)
-
-    local env = { SSH_ASKPASS = tmp, SSH_ASKPASS_REQUIRE = "force", DISPLAY = vim.env.DISPLAY or ":0" }
-
-    local cleanup = function()
-      os.remove(tmp)
-    end
-
-    fn(env, cleanup)
-  end)
-end
-
--- Use cached agent key when loaded; prompt only when agent has no identity.
-local function with_ssh_passphrase(fn)
-  ssh_agent_has_key(function(cached)
-    if cached then
-      fn(nil, function() end)
-    else
-      prompt_ssh_passphrase(fn)
-    end
-  end)
-end
 
 local function get_branches(exclude_current, unique)
   return function(callback)
@@ -281,7 +220,6 @@ M.GH_TTL_MS = GH_TTL_MS
 M.fetch_current_branch = fetch_current_branch
 M.invalidate_current_branch = invalidate_current_branch
 M.fetch_current_login = fetch_current_login
-M.with_ssh_passphrase = with_ssh_passphrase
 M.get_branches = get_branches
 M.branch_picker = branch_picker
 M.ensure_gh_account = ensure_gh_account

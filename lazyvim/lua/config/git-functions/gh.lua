@@ -13,7 +13,6 @@ local GH_TTL_MS = shared.GH_TTL_MS
 local fetch_current_branch = shared.fetch_current_branch
 local invalidate_current_branch = shared.invalidate_current_branch
 local fetch_current_login = shared.fetch_current_login
-local with_ssh_passphrase = shared.with_ssh_passphrase
 local get_branches = shared.get_branches
 
 local M = {}
@@ -543,20 +542,13 @@ local function handle_pr_action(action_key, pr)
   local label = pr_num .. " " .. pr.title
 
   if action_key == "checkout" then
-    with_ssh_passphrase(function(env, cleanup)
-      exec_async({ "gh", "pr", "checkout", id }, {
-        notify = notify_opts,
-        env = env,
-        info_label = "Checking out " .. label .. "...",
-        success_label = "Checked out: " .. label,
-        failed_label = "Failed to checkout: ",
-        on_success = function()
-          invalidate_current_branch()
-          cleanup()
-        end,
-        on_failure = cleanup,
-      })
-    end)
+    exec_async({ "gh", "pr", "checkout", id }, {
+      notify = notify_opts,
+      info_label = "Checking out " .. label .. "...",
+      success_label = "Checked out: " .. label,
+      failed_label = "Failed to checkout: ",
+      on_success = invalidate_current_branch,
+    })
   elseif action_key == "browser" then
     exec_async({ "gh", "pr", "view", id, "--web" }, {
       notify = notify_opts,
@@ -969,38 +961,30 @@ function M._create_pr_flow()
 
     local cmd_str = table.concat(args, " ")
 
-    with_ssh_passphrase(function(env, cleanup)
-      exec_async({ "git", "push", "-v", "-u", "origin", data.target }, {
-        notify = notify_opts,
-        env = env,
-        suppress_notify = true,
-        failed_label = "Failed to push branch: ",
-        on_success = function()
-          cleanup()
+    exec_async({ "git", "push", "-v", "-u", "origin", data.target }, {
+      notify = notify_opts,
+      suppress_notify = true,
+      failed_label = "Failed to push branch: ",
+      on_success = function()
+        -- gh account was already ensured by M.create_pr
+        vim.notify("PR Creating...", vim.log.levels.INFO, notify_opts)
 
-          -- gh account was already ensured by M.create_pr
-          vim.notify("PR Creating...", vim.log.levels.INFO, notify_opts)
-
-          exec_async(args, {
-            notify = notify_opts,
-            success_label = "PR created successfully: ",
-            failed_label = "Failed to create PR: ",
-            on_success = function()
-              vim.cmd("stopinsert")
-              cache.evict_pattern("gh.prs")
-              vim.schedule(open_gh_pr)
-            end,
-            on_failure = function()
-              vim.notify("Command:\n" .. cmd_str, vim.log.levels.WARN, notify_opts)
-            end,
-          })
-        end,
-        on_failure = function()
-          cleanup()
-          push_diagnostics()
-        end,
-      })
-    end)
+        exec_async(args, {
+          notify = notify_opts,
+          success_label = "PR created successfully: ",
+          failed_label = "Failed to create PR: ",
+          on_success = function()
+            vim.cmd("stopinsert")
+            cache.evict_pattern("gh.prs")
+            vim.schedule(open_gh_pr)
+          end,
+          on_failure = function()
+            vim.notify("Command:\n" .. cmd_str, vim.log.levels.WARN, notify_opts)
+          end,
+        })
+      end,
+      on_failure = push_diagnostics,
+    })
   end
 
   local function git_out(args, cb)
