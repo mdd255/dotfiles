@@ -13,7 +13,7 @@
 -- The panel's changes then last only until Hyprland reloads. With the panel
 -- off, match a monitor by its description rather than the port it's in:
 -- hl.monitor({ output = "desc:Dell Inc. DELL U2723QE", mode = "preferred", position = "auto", scale = 1.5 })
--- omarchy_monitor_panel_settings = false
+omarchy_monitor_panel_settings = false
 
 -- Scale every monitor without a choice of its own (Omarchy picks "auto").
 -- hl.monitor({ output = "", mode = "preferred", position = "auto", scale = 1.6 })

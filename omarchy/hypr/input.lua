@@ -6,7 +6,7 @@ hl.config({
 		kb_layout = "us",
 		kb_options = "",
 		kb_variant = "colemak",
-		repeat_rate = 150,
+		repeat_rate = 90,
 		repeat_delay = 200,
 		numlock_by_default = true,
 

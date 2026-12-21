@@ -1,20 +1,20 @@
 #!/usr/bin/env node
 const { writeFileSync } = require('node:fs')
-const configs = ["abd", "aa"]
-const source = require('./base.json')
-const customKeyMaps = JSON.parse(JSON.stringify(source.customKeyMaps))
-delete source.customKeyMaps
+const baseConfig = require('./base.json')
+const customKeyMaps = JSON.parse(JSON.stringify(baseConfig.customKeyMaps))
+const workspaces = Object.keys(customKeyMaps)
+delete baseConfig.customKeyMaps
 
-configs.forEach(workspace => {
+workspaces.forEach(workspace => {
   const filename = `vimium/${workspace}.json`
   const keymaps = customKeyMaps[workspace] || []
 
-  delete source.customKeyMaps
+  delete baseConfig.customKeyMaps
 
   writeFileSync(filename, JSON.stringify({
-    ...source,
+    ...baseConfig,
     keyMappings: [
-      ...source.keyMappings,
+      ...baseConfig.keyMappings,
       ...keymaps
     ]
   }, null, 2))

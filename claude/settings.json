@@ -33,7 +33,8 @@
   "enabledPlugins": {
     "context-mode@context-mode": true,
     "caveman@caveman": true,
-    "superpowers@superpowers-marketplace": true
+    "superpowers@superpowers-marketplace": true,
+    "mattpocock-skills@claude-plugins-official": true
   },
   "extraKnownMarketplaces": {
     "context-mode": {
