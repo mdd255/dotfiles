@@ -7,7 +7,7 @@ local snacks = require("snacks")
 
 local M = {}
 
-local notify_opts = utils.notifier("Package.json")
+local notify_opts = utils.notifier(" Package.json")
 local HISTORY_FILE = vim.fn.stdpath("data") .. "/pkgjson_args_history.json"
 local MAX_HISTORY = 20
 
@@ -164,6 +164,7 @@ local function run_with_output(root, cmd, title, label)
   local notif_id = "pkgjson_run_" .. _run_seq
 
   local display = label or (cmd[1] == "sh" and cmd[2] == "-c") and cmd[3] or table.concat(cmd, " ")
+
   snacks.notifier.notify(" " .. display, "info", {
     id = notif_id,
     timeout = false,
@@ -172,11 +173,13 @@ local function run_with_output(root, cmd, title, label)
 
   utils.run(cmd, { cwd = root, text = true }, function(res)
     local lines = {}
+
     for _, chunk in ipairs({ res.stdout, res.stderr }) do
       if chunk and chunk ~= "" then
         vim.list_extend(lines, vim.split(chunk:gsub("\27%[[%d;]*m", ""), "\n", { trimempty = true }))
       end
     end
+
     snacks.notifier.hide(notif_id)
     show_output(title .. "  [exit:" .. res.code .. "]", lines)
   end)

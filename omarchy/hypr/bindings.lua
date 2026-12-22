@@ -71,7 +71,13 @@ o.bind("SUPER + O", "Reminders", script .. "/reminder.js")
 o.bind("SUPER + V", "VPN toggle", script .. "/vpn.js toggle")
 o.bind("SUPER + B", "Browser profile", script .. "/browser.js")
 o.bind("ALT + W", "Editor", "neovide")
-o.bind("SUPER + SPACE", "Change method", "omarchy-input-method cycle")
+
+o.bind(
+	"SUPER + SPACE",
+	"Change method",
+	"omarchy-input-method cycle && omarchy osd -i 󰌌 -m 'Input method changed' -d 500"
+)
+
 o.bind("CTRL + SUPER + SPACE", "Switch keyboard layout", script .. "/kb-layout.js")
 
 -- Picker
@@ -134,15 +140,16 @@ local function active_window_is_terminal(window)
 	return false
 end
 
-local function universal_clipboard_shortcut(default_mods, default_key, native_mods, native_key)
+local function universal_clipboard_shortcut(default_mods, default_key, native_mods, native_key, osd_message)
 	return function()
+		if osd_message then
+			hl.exec_cmd("omarchy osd -i 󰆏 -m '" .. osd_message .. "' -d 500")
+		end
+
 		local window = hl.get_active_window()
 
 		-- Neovide maps Alt+C/X/A/V itself (lazyvim/lua/config/linux.lua), like terminals.
-		if
-			window
-			and (active_window_is_terminal(window) or window.class:find("^neovide"))
-		then
+		if window and (active_window_is_terminal(window) or window.class:find("^neovide")) then
 			send_shortcut_once(native_mods, native_key)()
 		else
 			send_shortcut_once(default_mods, default_key)()
@@ -151,8 +158,8 @@ local function universal_clipboard_shortcut(default_mods, default_key, native_mo
 end
 
 -- Terminals and neovide get Alt forwarded unchanged; other apps get Ctrl.
-o.bind("ALT + C", "Universal copy", universal_clipboard_shortcut("CTRL", "C", "ALT", "C"))
-o.bind("ALT + X", "Universal cut", universal_clipboard_shortcut("CTRL", "X", "ALT", "X"))
+o.bind("ALT + C", "Universal copy", universal_clipboard_shortcut("CTRL", "C", "ALT", "C", "Copied"))
+o.bind("ALT + X", "Universal cut", universal_clipboard_shortcut("CTRL", "X", "ALT", "X", "Cut"))
 o.bind("ALT + A", "Universal select all", universal_clipboard_shortcut("CTRL", "A", "ALT", "A"))
 o.bind("ALT + V", "Universal paste", universal_clipboard_shortcut("CTRL", "V", "ALT", "V"))
 o.bind("SUPER + Z", "Clipboard manager", "omarchy-shell shell toggle omarchy.clipboard")

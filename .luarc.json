@@ -10,6 +10,5 @@
         "${3rd}/OpenResty/library"
     ],
     "diagnostics.disable": [
-        "undefined-global"
     ]
 }

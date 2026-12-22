@@ -17,6 +17,8 @@ local get_branches = shared.get_branches
 
 local M = {}
 
+local CREATING_NOTIF_ID = "gh_pr_creating"
+
 local get_gh_accounts = cache.wrap("gh.accounts", GH_TTL_MS, function(callback)
   utils.run({ "gh", "auth", "status" }, {}, function(result)
     if result.code ~= 0 then
@@ -255,7 +257,14 @@ local function prompt_pr_form(defaults, callback)
         required = true,
         items = branch_items("target"),
       },
-      { key = "title", icon = "", label = "Title", value = defaults.title, hint = "pull request title", required = true },
+      {
+        key = "title",
+        icon = "",
+        label = "Title",
+        value = defaults.title,
+        hint = "pull request title",
+        required = true,
+      },
       {
         key = "reviewers",
         icon = "󰭖",
@@ -896,48 +905,6 @@ function M.create_pr()
 end
 
 function M._create_pr_flow()
-  local function push_diagnostics()
-    local function run(cmd, cb)
-      utils.run(cmd, { text = true, timeout = 8000 }, function(res)
-        local out = vim.trim((res.stderr or "") .. "\n" .. (res.stdout or ""))
-        cb(out ~= "" and out or ("(no output, exit " .. res.code .. ")"))
-      end)
-    end
-
-    -- url first (the ssh check needs its host), then the rest in parallel; one notify at the end
-    run({ "git", "remote", "get-url", "origin" }, function(url)
-      local host = url:match("^[^@]+@([^:]+):") or url:match("^ssh://[^@]*@?([^/:]+)")
-      local checks = {
-        { label = "branch", cmd = { "git", "status", "-sb", "--porcelain" }, first_line = true },
-        { label = "upstream", cmd = { "git", "rev-parse", "--abbrev-ref", "@{u}" } },
-        { label = "ssh-add -l", cmd = { "ssh-add", "-l" } },
-      }
-
-      if host then
-        table.insert(checks, {
-          label = "ssh -T " .. host,
-          cmd = { "ssh", "-T", "-o", "BatchMode=yes", "-o", "ConnectTimeout=5", host },
-        })
-      end
-
-      local results = {}
-      local pending = #checks
-
-      for i, check in ipairs(checks) do
-        run(check.cmd, function(out)
-          results[i] = check.label .. ": " .. (check.first_line and out:match("^[^\n]*") or out)
-          pending = pending - 1
-
-          if pending == 0 then
-            local lines = { "remote origin: " .. url }
-            vim.list_extend(lines, results)
-            vim.notify("Push diagnostics:\n" .. table.concat(lines, "\n"), vim.log.levels.WARN, notify_opts)
-          end
-        end)
-      end
-    end)
-  end
-
   local function create_pr_with_gh(data)
     local args = { "gh", "pr", "create", "--base", data.base, "--head", data.target, "--title", data.title }
 
@@ -961,30 +928,49 @@ function M._create_pr_flow()
 
     local cmd_str = table.concat(args, " ")
 
-    exec_async({ "git", "push", "-v", "-u", "origin", data.target }, {
-      notify = notify_opts,
-      suppress_notify = true,
-      failed_label = "Failed to push branch: ",
-      on_success = function()
-        -- gh account was already ensured by M.create_pr
-        vim.notify("PR Creating...", vim.log.levels.INFO, notify_opts)
+    local function hide_creating()
+      snacks.notifier.hide(CREATING_NOTIF_ID)
+    end
 
-        exec_async(args, {
+    local function create_pr()
+      exec_async(args, {
+        notify = notify_opts,
+        success_label = "PR created successfully: ",
+        failed_label = "Failed to create PR: ",
+        on_success = function()
+          hide_creating()
+          vim.cmd("stopinsert")
+          cache.evict_pattern("gh.prs")
+          vim.schedule(open_gh_pr)
+        end,
+        on_failure = function()
+          hide_creating()
+          vim.notify("Command:\n" .. cmd_str, vim.log.levels.WARN, notify_opts)
+        end,
+      })
+    end
+
+    -- skip the push when origin already has the head branch at the same commit
+    utils.run({ "git", "rev-parse", data.target }, { text = true }, function(local_res)
+      local local_sha = local_res.code == 0 and vim.trim(local_res.stdout or "") or ""
+
+      utils.run({ "git", "ls-remote", "--heads", "origin", data.target }, { text = true }, function(remote_res)
+        local remote_sha = remote_res.code == 0 and (vim.trim(remote_res.stdout or ""):match("^(%x+)") or "") or ""
+
+        if local_sha ~= "" and local_sha == remote_sha then
+          create_pr()
+          return
+        end
+
+        exec_async({ "git", "push", "-v", "-u", "origin", data.target }, {
           notify = notify_opts,
-          success_label = "PR created successfully: ",
-          failed_label = "Failed to create PR: ",
-          on_success = function()
-            vim.cmd("stopinsert")
-            cache.evict_pattern("gh.prs")
-            vim.schedule(open_gh_pr)
-          end,
-          on_failure = function()
-            vim.notify("Command:\n" .. cmd_str, vim.log.levels.WARN, notify_opts)
-          end,
+          suppress_notify = true,
+          failed_label = "Failed to push branch: ",
+          on_success = create_pr,
+          on_failure = hide_creating,
         })
-      end,
-      on_failure = push_diagnostics,
-    })
+      end)
+    end)
   end
 
   local function git_out(args, cb)
@@ -1008,6 +994,11 @@ function M._create_pr_flow()
         end
 
         prompt_pr_form({ target = head, base = base, title = title }, function(d)
+          vim.notify(
+            "PR Creating...",
+            vim.log.levels.INFO,
+            vim.tbl_extend("force", notify_opts, { id = CREATING_NOTIF_ID, timeout = false })
+          )
           d.assignee = "@me"
           create_pr_with_gh(d)
         end)
