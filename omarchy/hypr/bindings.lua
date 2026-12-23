@@ -1,6 +1,33 @@
 local term = "kitty"
 local script = os.getenv("HOME") .. "/.config/dotfiles/omarchy/scripts"
 
+-- Cursor position after a monitor switch: horizontal center, this far below the top edge.
+local CURSOR_TOP_OFFSET = 5
+
+local function warp_cursor_top_center(name)
+	local m = hl.get_monitor(name)
+
+	if m then
+		hl.dispatch(hl.dsp.cursor.move({
+			x = math.floor(m.x + m.width / m.scale / 2),
+			y = m.y + CURSOR_TOP_OFFSET,
+		}))
+	end
+end
+
+-- Run a focus dispatcher, warping only if it crossed to another monitor.
+local function focus_and_warp(dispatcher)
+	return function()
+		local before = hl.get_active_monitor().name
+		hl.dispatch(dispatcher)
+		local after = hl.get_active_monitor().name
+
+		if after ~= before then
+			warp_cursor_top_center(after)
+		end
+	end
+end
+
 -- App bindings
 o.bind("ALT + RETURN", "Terminal", term)
 
@@ -11,10 +38,13 @@ o.bind("ALT + T", "Toggle floating", hl.dsp.window.float({ action = "toggle" }))
 o.bind("ALT + Q", "Kill active", hl.dsp.window.close())
 o.bind("ALT + O", "Cycle next", hl.dsp.layout("cyclenext"))
 o.bind("ALT + SHIFT + TAB", "Cycle previous", hl.dsp.layout("cycleprev"))
-o.bind("ALT + N", "Focus down", hl.dsp.focus({ direction = "d" }))
-o.bind("ALT + E", "Focus up", hl.dsp.focus({ direction = "u" }))
-o.bind("ALT + H", "Focus left", hl.dsp.focus({ direction = "l" }))
-o.bind("ALT + I", "Focus right", hl.dsp.focus({ direction = "r" }))
+
+o.bind("ALT + N", "Focus down", focus_and_warp(hl.dsp.focus({ direction = "d" })))
+o.bind("ALT + E", "Focus up", focus_and_warp(hl.dsp.focus({ direction = "u" })))
+o.bind("ALT + H", "Focus left", focus_and_warp(hl.dsp.focus({ direction = "l" })))
+o.bind("ALT + I", "Focus right", focus_and_warp(hl.dsp.focus({ direction = "r" })))
+o.rebind("CTRL + ALT + TAB", "Focus on next monitor", focus_and_warp(hl.dsp.focus({ monitor = "+1" })))
+o.rebind("CTRL + ALT + SHIFT + TAB", "Focus on previous monitor", focus_and_warp(hl.dsp.focus({ monitor = "-1" })))
 o.bind("ALT + SHIFT + N", "Swap down", hl.dsp.window.swap({ direction = "d" }))
 o.bind("ALT + SHIFT + E", "Swap up", hl.dsp.window.swap({ direction = "u" }))
 o.bind("ALT + SHIFT + H", "Swap left", hl.dsp.window.swap({ direction = "l" }))
@@ -34,6 +64,7 @@ local function focus_workspace(target)
 	return function()
 		hl.dispatch(hl.dsp.focus({ monitor = target.monitor }))
 		hl.dispatch(o.workspaces.focus(target.slot, target.monitor))
+		warp_cursor_top_center(target.monitor)
 	end
 end
 

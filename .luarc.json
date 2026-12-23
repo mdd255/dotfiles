@@ -3,7 +3,8 @@
         "vim",
         "ngx",
         "Snacks",
-        "vscode"
+        "vscode",
+        "o"
     ],
     "runtime.version": "LuaJIT",
     "workspace.library": [

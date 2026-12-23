@@ -166,8 +166,15 @@ return {
             "~/.config/dotfiles/",
             "~/Projects/priv/",
             "~/Projects/ABD/",
-            "~/Projects/accelerator-app/",
           },
+          projects = vim
+            .iter({ "*/.git", "*/package.json", "*/*/.git", "*/*/package.json" })
+            :map(function(pattern)
+              return vim.fn.glob("~/Projects/ABD/" .. pattern, true, true)
+            end)
+            :flatten()
+            :map(vim.fs.dirname)
+            :totable(),
           layout = custom_layout({
             title = " Projects",
             width = 0.3,

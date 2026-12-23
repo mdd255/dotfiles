@@ -1,5 +1,4 @@
 .vim
 lazyvim/lazy-lock.json
 .vscode
-aa.json
-abd.json
+vimium/abd.json

@@ -407,9 +407,6 @@ function M.git_commit(amend)
             info_label = "Committing...",
             success_label = "Committed successfully",
             failed_label = "Commit failed: ",
-            on_success = function()
-              M.git_push(amend)
-            end,
           })
         end)
       end
