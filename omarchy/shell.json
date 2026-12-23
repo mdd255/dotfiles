@@ -11,7 +11,7 @@
           "interval": 60
         },
         {
-          "exec": "~/.config/dotfiles/omarchy/scripts/world-clock.js NYC=America/New_York",
+          "exec": "~/.config/dotfiles/omarchy/scripts/world-clock.js NY=America/New_York",
           "fontSize": 14,
           "horizontalMargin": 8,
           "id": "world-clock",
@@ -24,7 +24,7 @@
           "fontSize": 14,
           "horizontalMargin": 8,
           "id": "events",
-          "interval": 60,
+          "interval": 300,
           "onClick": "~/.config/dotfiles/omarchy/scripts/khal-view.js",
           "type": "command",
           "verticalPadding": 2
@@ -57,7 +57,8 @@
           "id": "omarchy.network"
         },
         {
-          "id": "omarchy.power"
+          "id": "omarchy.power",
+          "interval": 60
         },
         {
           "id": "omarchy.monitor"

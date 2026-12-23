@@ -1,0 +1,12 @@
+[Unit]
+Description=Notify on Bluetooth device connect and disconnect
+PartOf=graphical-session.target
+After=graphical-session.target
+
+[Service]
+ExecStart=%h/.config/dotfiles/omarchy/scripts/bt-connection-notify.sh
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=graphical-session.target

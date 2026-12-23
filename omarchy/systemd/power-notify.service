@@ -1,0 +1,12 @@
+[Unit]
+Description=Notify on laptop charger plug and unplug
+PartOf=graphical-session.target
+After=graphical-session.target
+
+[Service]
+ExecStart=%h/.config/dotfiles/omarchy/scripts/power-notify.sh
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=graphical-session.target

@@ -1,0 +1,6 @@
+[Unit]
+Description=Notify on low or full Bluetooth device battery
+
+[Service]
+Type=oneshot
+ExecStart=%h/.config/dotfiles/omarchy/scripts/bt-battery-low.sh
