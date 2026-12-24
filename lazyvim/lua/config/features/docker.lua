@@ -5,25 +5,10 @@ local parse_json_lines = utils.parse_json_lines
 local HL = utils.HL
 local custom_input = utils.custom_input
 local cache = require("config.cache")
+local docker_logic = require("config.logic.docker")
 local M = {}
 
 local notify_opts = { title = " Docker" }
-
-local function format_container_ports(str)
-  str = str or "N/A"
-  local result = {}
-  local seen = {}
-
-  for port in str:gmatch("(%d+/tcp)") do
-    if not seen[port] then
-      seen[port] = true
-      table.insert(result, port)
-    end
-  end
-
-  local ports = table.concat(result, ", ")
-  return ports
-end
 
 local open_container_picker
 local open_image_picker
@@ -40,27 +25,6 @@ local function image_mutate_success()
   open_image_picker()
 end
 
--- Runs `on_done` once after `n` commands have finished (success or failure),
--- if at least one succeeded. Returns per-command on_success/on_failure hooks.
-local function once_after(n, on_done)
-  local pending, any_ok = n, false
-
-  local function finish(ok)
-    any_ok = any_ok or ok
-    pending = pending - 1
-
-    if pending == 0 and any_ok then
-      on_done()
-    end
-  end
-
-  return function()
-    finish(true)
-  end, function()
-    finish(false)
-  end
-end
-
 local CONTAINER_FILTERS = {
   { name = "All", args = { "-a" } },
   { name = "Running", args = {} },
@@ -70,7 +34,7 @@ local CONTAINER_FILTERS = {
 -- one `docker <args> <id>` per selected container, reopening the picker once all are done
 local function container_command(name, args, verb, past)
   return function(containers)
-    local on_success, on_failure = once_after(#containers, container_mutate_success)
+    local on_success, on_failure = docker_logic.once_after(#containers, container_mutate_success)
 
     for _, c in ipairs(containers) do
       local cmd = vim.list_extend({ "docker" }, args)
@@ -138,7 +102,7 @@ local CONTAINER_ACTIONS = {
     text = "✏ rename",
     hl = HL.ident,
     run = function(containers)
-      local on_success, on_failure = once_after(#containers, container_mutate_success)
+      local on_success, on_failure = docker_logic.once_after(#containers, container_mutate_success)
 
       for _, c in ipairs(containers) do
         custom_input("  Rename " .. c.Names .. ":", { default = c.Names }, function(new_name)
@@ -224,7 +188,7 @@ open_container_picker = utils.cached_picker({
 
     for _, c in ipairs(containers) do
       c.Size = vim.split(c.Size or "", " ")[1] or ""
-      c.Ports = format_container_ports(c.Ports)
+      c.Ports = docker_logic.format_ports(c.Ports)
 
       table.insert(items, {
         text = string.format("%-28s %-9s %s", c.Names or c.ID, c.Size, c.Status or ""),
@@ -273,32 +237,13 @@ M.docker_containers = open_container_picker
 
 -- ── Images ────────────────────────────────────────────────────────────────────
 
-local function image_label(img)
-  if img.Repository and img.Repository ~= "<none>" then
-    local tag = (img.Tag and img.Tag ~= "<none>") and img.Tag or "latest"
-    local labels = vim.split(img.Repository, "/")
-    return labels[#labels] .. ":" .. tag
-  end
-
-  return img.ID
-end
-
-local function image_ref(img)
-  if img.Repository and img.Repository ~= "<none>" then
-    local tag = (img.Tag and img.Tag ~= "<none>") and img.Tag or "latest"
-    return img.Repository .. ":" .. tag
-  end
-
-  return img.ID
-end
-
 local IMAGE_ACTIONS = {
   {
     text = " run (interactive)",
     hl = HL.ok,
     run = function(images)
       for _, img in ipairs(images) do
-        term_cmd("docker run -it --rm " .. vim.fn.shellescape(image_ref(img)) .. " bash")
+        term_cmd("docker run -it --rm " .. vim.fn.shellescape(docker_logic.image_ref(img)) .. " bash")
       end
     end,
   },
@@ -313,7 +258,7 @@ local IMAGE_ACTIONS = {
       end
 
       utils.form({
-        title = "   Run detached · " .. image_ref(img) .. " ",
+        title = "   Run detached · " .. docker_logic.image_ref(img) .. " ",
         submit_label = "run",
         fields = {
           { key = "name", icon = "", label = "Name", hint = "container name (optional)" },
@@ -330,11 +275,11 @@ local IMAGE_ACTIONS = {
             vim.list_extend(args, { "-p", d.ports })
           end
 
-          table.insert(args, image_ref(img))
+          table.insert(args, docker_logic.image_ref(img))
 
           exec_async(args, {
             notify = notify_opts,
-            info_label = "Starting " .. image_ref(img) .. "...",
+            info_label = "Starting " .. docker_logic.image_ref(img) .. "...",
             success_label = "Container started",
             failed_label = "Failed to start container: ",
             on_success = container_mutate_success,
@@ -348,13 +293,13 @@ local IMAGE_ACTIONS = {
     hl = HL.err,
     run = function(images)
       utils.confirm_dangerous(" 󰧧 Force-remove " .. #images .. " image(s)?", function()
-        local on_success, on_failure = once_after(#images, image_mutate_success)
+        local on_success, on_failure = docker_logic.once_after(#images, image_mutate_success)
 
         for _, img in ipairs(images) do
           exec_async({ "docker", "rmi", "-f", img.ID }, {
             notify = notify_opts,
-            info_label = "Force removing " .. image_ref(img) .. "...",
-            success_label = "Removed " .. image_ref(img),
+            info_label = "Force removing " .. docker_logic.image_ref(img) .. "...",
+            success_label = "Removed " .. docker_logic.image_ref(img),
             failed_label = "Failed to remove: ",
             on_success = on_success,
             on_failure = on_failure,
@@ -373,7 +318,7 @@ local IMAGE_ACTIONS = {
         return
       end
 
-      custom_input("  New tag ", { default = image_ref(img) }, function(new_tag)
+      custom_input("  New tag ", { default = docker_logic.image_ref(img) }, function(new_tag)
         if not new_tag or new_tag == "" then
           return
         end
@@ -401,7 +346,7 @@ local IMAGE_ACTIONS = {
     hl = HL.info,
     run = function(images)
       for _, img in ipairs(images) do
-        term_cmd("docker history " .. vim.fn.shellescape(image_ref(img)))
+        term_cmd("docker history " .. vim.fn.shellescape(docker_logic.image_ref(img)))
       end
     end,
   },
@@ -444,7 +389,7 @@ open_image_picker = utils.cached_picker({
       img.Size = img.Size or "N/A"
 
       table.insert(items, {
-        text = string.format("%-25s %-9s %s", image_label(img), img.Size or "", img.CreatedSince or ""),
+        text = string.format("%-25s %-9s %s", docker_logic.image_label(img), img.Size or "", img.CreatedSince or ""),
         ID = img.ID,
         Repository = img.Repository,
         Tag = img.Tag,
@@ -458,7 +403,7 @@ open_image_picker = utils.cached_picker({
     return items
   end,
   format = function(item, _)
-    local name_col = string.format("%-25s", image_label(item))
+    local name_col = string.format("%-25s", docker_logic.image_label(item))
     local size_col = string.format("%-9s", item.Size or "")
     local date_col = item.CreatedSince or ""
     return {

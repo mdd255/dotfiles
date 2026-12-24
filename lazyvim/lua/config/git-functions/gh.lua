@@ -5,6 +5,7 @@ local custom_layout = utils.custom_layout
 local custom_input = utils.custom_input
 local HL = utils.HL
 local cache = require("config.cache")
+local pr_logic = require("config.logic.pr")
 local snacks = require("snacks")
 local shared = require("config.git-functions.utils")
 local notify_opts = shared.notify_opts
@@ -313,22 +314,6 @@ local PR_FILTERS = {
 
 local PR_TTL_MS = 5 * 60 * 1000 -- 5m
 
-local MERGE_STATE_ICONS = {
-  CLEAN = "",
-  DIRTY = "󰄰",
-  BEHIND = "󰄰",
-  BLOCKED = "",
-  UNSTABLE = "󰄰",
-  DRAFT = "󰄰",
-  UNKNOWN = "󰄰",
-}
-
-local REVIEW_DECISION_ICONS = {
-  APPROVED = " ",
-  CHANGES_REQUESTED = " ",
-  REVIEW_REQUIRED = " ",
-}
-
 local function fetch_prs(callback, root, filter)
   local cmd = {
     "gh",
@@ -373,162 +358,6 @@ local PR_REVIEW_HLS = {
   CHANGES_REQUESTED = HL.err,
   REVIEW_REQUIRED = HL.warn,
 }
-
-local PR_STATE_BADGES = {
-  CLEAN = "> ✅ **CLEAN**",
-  DIRTY = "> ❌ **DIRTY**",
-  BLOCKED = "> ⛔ **BLOCKED**",
-  BEHIND = "> ⬇  **BEHIND**",
-  UNSTABLE = "> ⚠  **UNSTABLE**",
-}
-
-local PR_REVIEW_BADGES = {
-  APPROVED = "✅ APPROVED",
-  CHANGES_REQUESTED = "❌ CHANGES REQUESTED",
-  REVIEW_REQUIRED = "⏳ REVIEW REQUIRED",
-}
-
-local REVIEW_STATE_BADGES = {
-  APPROVED = "✅ **approved**",
-  CHANGES_REQUESTED = "❌ **requested changes**",
-  COMMENTED = "💬 reviewed",
-  DISMISSED = "⊘ dismissed",
-}
-
-local function one_line(text, limit)
-  local s = (text or ""):gsub("%s+", " "):gsub("^%s+", ""):gsub("%s+$", "")
-
-  if s == "" then
-    return nil
-  end
-
-  if #s > limit then
-    s = s:sub(1, limit - 1) .. "…"
-  end
-
-  return s
-end
-
-local function format_pr_activity(pr)
-  local lines = {}
-
-  for _, r in ipairs(pr.reviews or {}) do
-    if r.state and r.state ~= "PENDING" then
-      local who = r.author and r.author.login or "?"
-      local badge = REVIEW_STATE_BADGES[r.state] or r.state
-      table.insert(lines, string.format("- %s — **%s**", badge, who))
-
-      local body = one_line(r.body, 100)
-
-      if body then
-        table.insert(lines, "  > " .. body)
-      end
-    end
-  end
-
-  if pr.reviewRequests and #pr.reviewRequests > 0 then
-    local names = vim.tbl_map(function(rr)
-      return rr.login or rr.name or rr.slug or "?"
-    end, pr.reviewRequests)
-
-    table.insert(lines, "- ⏳ **review requested:** " .. table.concat(names, ", "))
-  end
-
-  for _, c in ipairs(pr.comments or {}) do
-    local who = c.author and c.author.login or "?"
-    table.insert(lines, string.format("- 💬 **%s:** %s", who, one_line(c.body, 100) or ""))
-  end
-
-  if #lines == 0 then
-    return "_No reviews or comments yet_"
-  end
-
-  return table.concat(lines, "\n")
-end
-
-local function count_approvals(pr)
-  local latest = {}
-
-  for _, r in ipairs(pr.reviews or {}) do
-    if r.author and (r.state == "APPROVED" or r.state == "CHANGES_REQUESTED" or r.state == "DISMISSED") then
-      latest[r.author.login] = r.state
-    end
-  end
-
-  local n = 0
-
-  for _, state in pairs(latest) do
-    if state == "APPROVED" then
-      n = n + 1
-    end
-  end
-
-  return n
-end
-
-local function format_pr_items(prs)
-  local items = {}
-
-  for _, pr in ipairs(prs) do
-    local draft_icon = pr.isDraft and " " or " "
-    local review_icon = REVIEW_DECISION_ICONS[pr.reviewDecision or ""] or " "
-    local merge_icon = MERGE_STATE_ICONS[pr.mergeStateStatus or ""] or "?"
-
-    local labels_str = #pr.labels > 0
-        and table.concat(
-          vim.tbl_map(function(l)
-            return l.name
-          end, pr.labels),
-          ", "
-        )
-      or "—"
-
-    local state_str = PR_STATE_BADGES[pr.mergeStateStatus or ""]
-      or ("> ❓ **" .. (pr.mergeStateStatus or "UNKNOWN") .. "**")
-
-    local approvals = count_approvals(pr)
-    local approval_suffix = (pr.reviewDecision == "APPROVED" and approvals > 0) and (" (" .. approvals .. ")") or ""
-    local review_str = (PR_REVIEW_BADGES[pr.reviewDecision or ""] or "💬 no review") .. approval_suffix
-    local draft_str = pr.isDraft and "  ·  📝 **DRAFT**" or ""
-    local status_line = state_str .. "  ·  " .. review_str .. draft_str
-
-    local preview_text = string.format(
-      "%s\n\n# #%d %s\n\n**Author:** %s  **Branch:** `%s` → `%s`\n**Merge:** %s (%s)  **Review:** %s\n**Labels:** %s\n**+%d -%d** (%d files)\n\n## 󰆈 Activity\n\n%s\n\n---\n\n%s",
-      status_line,
-      pr.number,
-      pr.title,
-      pr.author.login,
-      pr.headRefName,
-      pr.baseRefName,
-      pr.mergeStateStatus or "UNKNOWN",
-      pr.mergeable or "UNKNOWN",
-      (pr.reviewDecision or "none") .. approval_suffix,
-      labels_str,
-      pr.additions,
-      pr.deletions,
-      pr.changedFiles,
-      format_pr_activity(pr),
-      pr.body ~= "" and pr.body or "_No description_"
-    )
-
-    table.insert(items, {
-      text = string.format(
-        "%s %s %s #%-5d %-38s  %-20s  %s",
-        draft_icon,
-        review_icon,
-        merge_icon,
-        pr.number,
-        pr.title:sub(1, 36),
-        pr.headRefName:sub(1, 18),
-        pr.author.login
-      ),
-      _pr = pr,
-      preview = { text = preview_text, ft = "markdown" },
-    })
-  end
-
-  return items
-end
 
 local mutate_pr = utils.mutator(notify_opts, prs.drop)
 
@@ -768,7 +597,7 @@ local function show_pr_actions(pr_item)
       end
     end
 
-    local merge_icon = MERGE_STATE_ICONS[pr.mergeStateStatus or ""] or "?"
+    local merge_icon = pr_logic.MERGE_STATE_ICONS[pr.mergeStateStatus or ""] or "?"
     local unresolved_str = unresolved > 0 and (" · " .. unresolved .. " unresolved 󰅺") or ""
     local title = string.format(" #%d · %s %s%s", pr.number, merge_icon, pr.mergeStateStatus or "?", unresolved_str)
     local title_hl = PR_STATE_HLS[pr.mergeStateStatus or ""] or HL.info
@@ -803,7 +632,7 @@ local open_gh_pr = utils.cached_picker({
   filters = PR_FILTERS,
   title = "  PRs",
   layout = { fullscreen = true, preview = true, preview_ratio = 0.5 },
-  items = format_pr_items,
+  items = pr_logic.items,
   format = function(item, _)
     local pr = item._pr
 
@@ -816,8 +645,8 @@ local open_gh_pr = utils.cached_picker({
     local review_hl = PR_REVIEW_HLS[pr.reviewDecision or ""] or HL.muted
 
     local draft_icon = pr.isDraft and " " or " "
-    local review_icon = REVIEW_DECISION_ICONS[pr.reviewDecision] or " "
-    local merge_icon = MERGE_STATE_ICONS[pr.mergeStateStatus] or "?"
+    local review_icon = pr_logic.REVIEW_DECISION_ICONS[pr.reviewDecision] or " "
+    local merge_icon = pr_logic.MERGE_STATE_ICONS[pr.mergeStateStatus] or "?"
 
     return {
       { draft_icon .. " ", status_hl },
@@ -887,7 +716,7 @@ function M.gh_switch_account()
             info_label = "Switching to " .. item.text .. "...",
             success_label = "Switched to " .. item.text,
             failed_label = "Failed to switch account: ",
-            on_success = shared.on_gh_account_changed,
+            on_success = cache.drop_account,
           })
         end,
       })

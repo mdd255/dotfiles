@@ -5,6 +5,8 @@ local flex_picker_size = utils.flex_picker_size
 local picker_selection = utils.picker_selection
 local snacks = require("snacks")
 
+local packages_logic = require("config.logic.packages")
+
 local M = {}
 
 local notify_opts = { title = " Package.json" }
@@ -95,18 +97,7 @@ local function add_to_history(key, args)
   local h = load_history()
   h[key] = h[key] or {}
 
-  for i, v in ipairs(h[key]) do
-    if v == args then
-      table.remove(h[key], i)
-      break
-    end
-  end
-
-  table.insert(h[key], 1, args)
-
-  while #h[key] > MAX_HISTORY do
-    table.remove(h[key])
-  end
+  packages_logic.push_history(h[key], args, MAX_HISTORY)
 
   save_history(h)
 end
@@ -163,7 +154,7 @@ local function run_with_output(root, cmd, title, label)
   _run_seq = _run_seq + 1
   local notif_id = "pkgjson_run_" .. _run_seq
 
-  local display = label or (cmd[1] == "sh" and cmd[2] == "-c") and cmd[3] or table.concat(cmd, " ")
+  local display = packages_logic.describe(cmd, label)
 
   snacks.notifier.notify(" " .. display, "info", {
     id = notif_id,
@@ -183,16 +174,6 @@ local function run_with_output(root, cmd, title, label)
     snacks.notifier.hide(notif_id)
     show_output(title .. "  [exit:" .. res.code .. "]", lines)
   end)
-end
-
-local function build_run_cmd(pm, script, args)
-  if args ~= "" then
-    local s = vim.fn.shellescape(script)
-    local base = pm == "npm" and ("npm run " .. s) or pm == "yarn" and ("yarn " .. s) or ("pnpm run " .. s)
-    return { "sh", "-c", base .. " -- " .. args }
-  end
-
-  return pm == "npm" and { "npm", "run", script } or pm == "yarn" and { "yarn", script } or { "pnpm", "run", script }
 end
 
 -- ── Packages ──────────────────────────────────────────────────────────────────
@@ -225,15 +206,6 @@ local PACKAGE_ACTIONS = {
   { text = " homepage", key = "homepage" },
 }
 
-local function build_pkg_mutate_cmd(pm, action, names)
-  local map = {
-    npm = { uninstall = { "npm", "uninstall" }, update = { "npm", "update" } },
-    yarn = { uninstall = { "yarn", "remove" }, update = { "yarn", "upgrade" } },
-    pnpm = { uninstall = { "pnpm", "remove" }, update = { "pnpm", "update" } },
-  }
-  return vim.list_extend(vim.deepcopy(map[pm][action]), names)
-end
-
 local function run_package_action(action_key, packages, root, pm)
   if action_key == "npm" then
     for _, p in ipairs(packages) do
@@ -254,7 +226,7 @@ local function run_package_action(action_key, packages, root, pm)
 
     local verb = action_key == "uninstall" and "Uninstalling" or "Updating"
 
-    exec_async(build_pkg_mutate_cmd(pm, action_key, names), {
+    exec_async(packages_logic.mutate_cmd(pm, action_key, names), {
       notify = notify_opts,
       info_label = verb .. " " .. table.concat(names, ", ") .. "...",
       success_label = action_key .. " done: " .. table.concat(names, ", "),
@@ -396,29 +368,7 @@ function M.pick_scripts()
   end
 
   local order = get_script_order(root)
-  local rank = {}
-
-  for i, name in ipairs(order) do
-    rank[name] = i
-  end
-
-  table.sort(items, function(a, b)
-    local ra, rb = rank[a.name], rank[b.name]
-
-    if ra and rb then
-      return ra < rb
-    end
-
-    if ra then
-      return true
-    end
-
-    if rb then
-      return false
-    end
-
-    return a.name < b.name
-  end)
+  packages_logic.sort_scripts(items, order)
 
   utils.form({
     title = "   Run script · " .. pm .. " ",
@@ -456,8 +406,8 @@ function M.pick_scripts()
       add_to_history(root .. "|" .. d.script, d.args)
       add_to_script_order(root, d.script)
 
-      local label = d.script .. (d.args ~= "" and (" -- " .. d.args) or "")
-      run_with_output(root, build_run_cmd(pm, d.script, d.args), pm .. " run " .. d.script, label)
+      local label = packages_logic.run_label(d.script, d.args)
+      run_with_output(root, packages_logic.run_cmd(pm, d.script, d.args), pm .. " run " .. d.script, label)
     end,
   })
 end
@@ -481,8 +431,8 @@ function M.rerun_last()
   local pm = get_pkg_manager(root)
   local args = get_history(root .. "|" .. script)[1] or ""
 
-  local label = script .. (args ~= "" and (" -- " .. args) or "")
-  run_with_output(root, build_run_cmd(pm, script, args), pm .. " run " .. script, label)
+  local label = packages_logic.run_label(script, args)
+  run_with_output(root, packages_logic.run_cmd(pm, script, args), pm .. " run " .. script, label)
 end
 
 function M.toggle_output()

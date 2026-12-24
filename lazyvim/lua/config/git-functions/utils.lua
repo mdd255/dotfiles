@@ -2,6 +2,7 @@
 -- branch listing/picker, the gh login cache and gh account switching.
 local utils = require("config.utils")
 local cache = require("config.cache")
+local branch_logic = require("config.logic.branches")
 
 local M = {}
 
@@ -67,38 +68,7 @@ local function get_branches(exclude_current, unique)
         return
       end
 
-      local branches = {}
-      local seen = {}
-      local current_branch = nil
-      local worktree_set = {}
-
-      for line in result.stdout:gmatch("[^\r\n]+") do
-        if line:match("^%*") then
-          current_branch = line:gsub("^%s*%*%s*", ""):gsub("^remotes/origin/", "")
-        end
-
-        if line:match("^%+") then
-          local wt = line:gsub("^%s*%+%s*", ""):gsub("^remotes/origin/", "")
-          worktree_set[wt] = true
-        end
-
-        local branch = line:gsub("^%s*[%*%+]?%s*", ""):gsub("^remotes/origin/", "")
-
-        local should_include = branch ~= ""
-          and not branch:match("HEAD")
-          and (not exclude_current or branch ~= current_branch)
-          and (not unique or not seen[branch])
-
-        if should_include then
-          table.insert(branches, branch)
-
-          if unique then
-            seen[branch] = true
-          end
-        end
-      end
-
-      callback(branches, worktree_set)
+      callback(branch_logic.parse(result.stdout, exclude_current, unique))
     end)
   end
 end
@@ -225,6 +195,5 @@ M.fetch_current_login = fetch_current_login
 M.get_branches = get_branches
 M.branch_picker = branch_picker
 M.ensure_gh_account = ensure_gh_account
-M.on_gh_account_changed = on_gh_account_changed
 
 return M
