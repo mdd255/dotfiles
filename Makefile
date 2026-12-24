@@ -83,8 +83,11 @@ setup-services: ## Link and enable systemd user services and timers
 	$(call link,$(DOTFILES_DIR)/omarchy/systemd/bt-battery-low.timer,~/.config/systemd/user/bt-battery-low.timer)
 	$(call link,$(DOTFILES_DIR)/omarchy/systemd/bt-connection-notify.service,~/.config/systemd/user/bt-connection-notify.service)
 	$(call link,$(DOTFILES_DIR)/omarchy/systemd/power-notify.service,~/.config/systemd/user/power-notify.service)
+	$(call link,$(DOTFILES_DIR)/omarchy/systemd/psn-auto.service,~/.config/systemd/user/psn-auto.service)
+	$(call link,$(DOTFILES_DIR)/omarchy/systemd/psn-auto.timer,~/.config/systemd/user/psn-auto.timer)
 	systemctl --user daemon-reload
 	systemctl --user enable --now bt-battery-low.timer
+	systemctl --user enable --now psn-auto.timer
 	systemctl --user enable --now bt-connection-notify.service
 	systemctl --user enable --now power-notify.service
 

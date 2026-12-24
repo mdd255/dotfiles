@@ -1,8 +1,8 @@
--- Plugin (lazy) + mason updates: on demand (dashboard) and automatically once a day.
+-- Plugin (lazy) + mason updates: on demand (dashboard) and automatically every 4h.
 local M = {}
 
 local uv = vim.uv or vim.loop
-local INTERVAL_S = 8 * 60 * 60
+local INTERVAL_S = 4 * 60 * 60
 local CHECK_EVERY_MS = 60 * 60 * 1000 -- long-running sessions re-check hourly
 local LOCK_STALE_S = 60 * 60
 
@@ -11,7 +11,7 @@ local stamp_file = state_dir .. "/auto-update.stamp"
 local lock_file = state_dir .. "/auto-update.lock"
 
 local function notify(msg, level)
-  vim.notify(msg, level or vim.log.levels.INFO, { title = "Update" })
+  vim.notify(msg, level or vim.log.levels.INFO, { title = "Update", timeout = 15000 })
 end
 
 local function read_stamp()
@@ -58,34 +58,66 @@ local function release_lock()
 end
 
 --- Reinstall every mason package whose installed version is not the latest.
----@param on_done? fun(names: string[])
+--- on_done runs after all installs finish.
+---@param on_done fun(updated: string[], failed: string[])
 local function update_mason(on_done)
   local ok, registry = pcall(require, "mason-registry")
 
   if not ok then
-    if on_done then
-      on_done({})
-    end
-
+    on_done({}, {})
     return
   end
 
   registry.refresh(function()
     vim.schedule(function()
-      local names = {}
+      local updated, failed = {}, {}
+      local pending = 1
 
-      for _, pkg in ipairs(registry.get_installed_packages()) do
-        if pkg:get_installed_version() ~= pkg:get_latest_version() then
-          table.insert(names, pkg.name)
-          pkg:install()
+      local function step()
+        pending = pending - 1
+
+        if pending == 0 then
+          on_done(updated, failed)
         end
       end
 
-      if on_done then
-        on_done(names)
+      for _, pkg in ipairs(registry.get_installed_packages()) do
+        local from, to = pkg:get_installed_version(), pkg:get_latest_version()
+
+        if from ~= to and not pkg:is_installing() then
+          pending = pending + 1
+          pkg:install({}, function(success)
+            vim.schedule(function()
+              if success then
+                table.insert(updated, string.format("%s %s -> %s", pkg.name, from, to))
+              else
+                table.insert(failed, pkg.name)
+              end
+
+              step()
+            end)
+          end)
+        end
       end
+
+      step()
     end)
   end)
+end
+
+--- One summary block: count and one line per item, plus failures.
+local function section(label, updated, failed)
+  local lines = { label .. ": " .. (#updated > 0 and (#updated .. " updated") or "no updates") }
+
+  for _, item in ipairs(updated) do
+    table.insert(lines, "  " .. item)
+  end
+
+  if #failed > 0 then
+    table.insert(lines, "  failed: " .. table.concat(failed, ", "))
+  end
+
+  return table.concat(lines, "\n")
 end
 
 --- Update plugins and mason packages.
@@ -95,6 +127,7 @@ function M.update_all(opts)
   local show = opts.show ~= false
   local pending = 2
   local summary = {}
+  local has_failure = false
 
   local function finish()
     pending = pending - 1
@@ -103,9 +136,8 @@ function M.update_all(opts)
       return
     end
 
-    if not show or #summary > 0 then
-      notify(#summary > 0 and table.concat(summary, "\n") or "Plugins and mason packages up to date")
-    end
+    -- plugins first, whichever finishes first
+    notify(summary.plugins .. "\n" .. summary.mason, has_failure and vim.log.levels.WARN or nil)
 
     if opts.on_done then
       opts.on_done()
@@ -115,28 +147,27 @@ function M.update_all(opts)
   local runner = require("lazy").update({ show = show })
 
   runner:wait(function()
-    local updated = {}
+    local updated, failed = {}, {}
 
     for _, plugin in pairs(require("lazy.core.config").plugins) do
       local u = plugin._.updated
 
-      if u and u.from ~= u.to then
+      if require("lazy.core.plugin").has_errors(plugin) then
+        table.insert(failed, plugin.name)
+      elseif u and u.from ~= u.to then
         table.insert(updated, plugin.name)
       end
     end
 
-    if #updated > 0 then
-      table.insert(summary, "Plugins updated: " .. table.concat(updated, ", "))
-    end
-
+    table.sort(updated)
+    has_failure = has_failure or #failed > 0
+    summary.plugins = section("Plugins", updated, failed)
     finish()
   end)
 
-  update_mason(function(names)
-    if #names > 0 then
-      table.insert(summary, "Mason updating: " .. table.concat(names, ", "))
-    end
-
+  update_mason(function(updated, failed)
+    has_failure = has_failure or #failed > 0
+    summary.mason = section("Mason", updated, failed)
     finish()
   end)
 end
@@ -146,17 +177,17 @@ local function run_if_due()
     return
   end
 
-  -- stamp first: a failed or interrupted run waits for the next day instead of retrying every hour
+  -- stamp first: a failed or interrupted run waits for the next interval instead of retrying every hour
   write_stamp()
   local ok, err = pcall(M.update_all, { show = false, on_done = release_lock })
 
   if not ok then
     release_lock()
-    notify("Daily update failed: " .. tostring(err), vim.log.levels.ERROR)
+    notify("Auto update failed: " .. tostring(err), vim.log.levels.ERROR)
   end
 end
 
---- Run update_all in the background at most once per day.
+--- Run update_all in the background at most once every 4h.
 function M.schedule_daily()
   vim.fn.mkdir(state_dir, "p")
   -- let startup settle (sessions, LSP) before hitting git and the network

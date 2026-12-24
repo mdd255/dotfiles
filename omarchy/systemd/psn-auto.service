@@ -1,0 +1,7 @@
+[Unit]
+Description=Run psn update and notify a summary
+
+[Service]
+Type=oneshot
+ExecStart=%h/.config/dotfiles/omarchy/scripts/psn-auto.sh
+TimeoutStartSec=1h
