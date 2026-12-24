@@ -530,184 +530,225 @@ local function format_pr_items(prs)
   return items
 end
 
+local mutate_pr = utils.mutator(notify_opts, prs.drop)
+
 local PR_ACTIONS = {
-  { text = "󰿄 Checkout", key = "checkout", hl = HL.ok },
-  { text = "󰊯 Open browser", key = "browser", hl = HL.info },
-  { text = " Copy URL", key = "copy_url", hl = HL.info },
-  { text = " View diff", key = "diff", hl = HL.info },
-  { text = " Merge", key = "merge", hl = HL.warn },
-  { text = " Merge squash", key = "squash", hl = HL.warn },
-  { text = " Approve", key = "approve", hl = HL.ok },
-  { text = " Comment", key = "comment", hl = HL.ident },
-  { text = " Edit title", key = "edit_title", hl = HL.ident },
-  { text = " Edit body", key = "edit_body", hl = HL.ident },
-  { text = " Edit reviewers", key = "edit_reviewers", hl = HL.ident },
-  { text = " Close PR", key = "close", hl = HL.err },
-  { text = " Convert to draft", key = "to_draft", hl = HL.muted },
-  { text = " Ready to review", key = "ready", hl = HL.ok },
-  { text = " View checks", key = "checks", hl = HL.info },
-  { text = " Request changes", key = "request_changes", hl = HL.err },
-  { text = " Add label", key = "add_label", hl = HL.ident },
-  { text = "󰑓 Reopen", key = "reopen", hl = HL.ok },
+  {
+    text = "󰿄 Checkout",
+    hl = HL.ok,
+    run = function(pr)
+      exec_async({ "gh", "pr", "checkout", pr.id }, {
+        notify = notify_opts,
+        info_label = "Checking out " .. pr.label .. "...",
+        success_label = "Checked out: " .. pr.label,
+        failed_label = "Failed to checkout: ",
+        on_success = invalidate_current_branch,
+      })
+    end,
+  },
+  {
+    text = "󰊯 Open browser",
+    hl = HL.info,
+    run = function(pr)
+      exec_async({ "gh", "pr", "view", pr.id, "--web" }, {
+        notify = notify_opts,
+        suppress_notify = true,
+        failed_label = "Failed to open browser: ",
+      })
+    end,
+  },
+  {
+    text = " Copy URL",
+    hl = HL.info,
+    run = function(pr)
+      vim.fn.setreg("+", pr.url)
+      vim.notify("Copied: " .. pr.url, vim.log.levels.INFO, notify_opts)
+    end,
+  },
+  {
+    text = " View diff",
+    hl = HL.info,
+    run = function(pr)
+      exec_async({ "gh", "pr", "checkout", pr.id }, {
+        notify = notify_opts,
+        suppress_notify = true,
+        failed_label = "Failed to checkout for diff: ",
+        on_success = function()
+          invalidate_current_branch()
+          vim.cmd("DiffviewOpen " .. pr.baseRefName .. "...HEAD")
+        end,
+      })
+    end,
+  },
+  {
+    text = " Merge",
+    hl = HL.warn,
+    run = function(pr)
+      mutate_pr({ "gh", "pr", "merge", pr.id, "--merge" }, {
+        info_label = "Merging " .. pr.label .. "...",
+        success_label = "Merged: " .. pr.label,
+        failed_label = "Failed to merge: ",
+      })
+    end,
+  },
+  {
+    text = " Merge squash",
+    hl = HL.warn,
+    run = function(pr)
+      mutate_pr({ "gh", "pr", "merge", pr.id, "--squash" }, {
+        info_label = "Squash merging " .. pr.label .. "...",
+        success_label = "Squash merged: " .. pr.label,
+        failed_label = "Failed to squash merge: ",
+      })
+    end,
+  },
+  {
+    text = " Approve",
+    hl = HL.ok,
+    run = function(pr)
+      mutate_pr({ "gh", "pr", "review", pr.id, "--approve" }, {
+        success_label = "Approved: " .. pr.label,
+        failed_label = "Failed to approve: ",
+      })
+    end,
+  },
+  {
+    text = " Comment",
+    hl = HL.ident,
+    run = function(pr)
+      prompt_body({}, function(body)
+        if body == "" then
+          return
+        end
+        mutate_pr({ "gh", "pr", "comment", pr.id, "--body", body }, {
+          success_label = "Comment added to: " .. pr.label,
+          failed_label = "Failed to add comment: ",
+        })
+      end)
+    end,
+  },
+  {
+    text = " Edit title",
+    hl = HL.ident,
+    run = function(pr)
+      custom_input("  Edit title ", { default = pr.title }, function(title)
+        if not title or title == "" then
+          return
+        end
+        mutate_pr({ "gh", "pr", "edit", pr.id, "--title", title }, {
+          success_label = "Title updated: " .. pr.label,
+          failed_label = "Failed to update title: ",
+        })
+      end)
+    end,
+  },
+  {
+    text = " Edit body",
+    hl = HL.ident,
+    run = function(pr)
+      local default_lines = vim.split(pr.body or "", "\n", { plain = true })
+      prompt_body(default_lines, function(body)
+        mutate_pr({ "gh", "pr", "edit", pr.id, "--body", body }, {
+          success_label = "Body updated: " .. pr.label,
+          failed_label = "Failed to update body: ",
+        })
+      end)
+    end,
+  },
+  {
+    text = " Edit reviewers",
+    hl = HL.ident,
+    run = function(pr)
+      select_reviewers("󰭖 Edit reviewers · " .. ("#" .. pr.id), function(reviewers)
+        if reviewers == "" then
+          return
+        end
+        mutate_pr({ "gh", "pr", "edit", pr.id, "--add-reviewer", reviewers }, {
+          success_label = "Reviewers updated: " .. pr.label,
+          failed_label = "Failed to update reviewers: ",
+        })
+      end)
+    end,
+  },
+  {
+    text = " Close PR",
+    hl = HL.err,
+    run = function(pr)
+      mutate_pr({ "gh", "pr", "close", pr.id }, {
+        info_label = "Closing " .. pr.label .. "...",
+        success_label = "Closed: " .. pr.label,
+        failed_label = "Failed to close: ",
+      })
+    end,
+  },
+  {
+    text = " Convert to draft",
+    hl = HL.muted,
+    run = function(pr)
+      mutate_pr({ "gh", "pr", "ready", pr.id, "--undo" }, {
+        success_label = "Converted to draft: " .. pr.label,
+        failed_label = "Failed to convert to draft: ",
+      })
+    end,
+  },
+  {
+    text = " Ready to review",
+    hl = HL.ok,
+    run = function(pr)
+      mutate_pr({ "gh", "pr", "ready", pr.id }, {
+        success_label = "Marked ready for review: " .. pr.label,
+        failed_label = "Failed to mark ready: ",
+      })
+    end,
+  },
+  {
+    text = " View checks",
+    hl = HL.info,
+    run = function(pr)
+      utils.term_cmd("gh pr checks " .. pr.id .. " --watch")
+    end,
+  },
+  {
+    text = " Request changes",
+    hl = HL.err,
+    run = function(pr)
+      prompt_body({}, function(body)
+        if body == "" then
+          return
+        end
+        mutate_pr({ "gh", "pr", "review", pr.id, "--request-changes", "--body", body }, {
+          success_label = "Requested changes: " .. pr.label,
+          failed_label = "Failed to request changes: ",
+        })
+      end)
+    end,
+  },
+  {
+    text = " Add label",
+    hl = HL.ident,
+    run = function(pr)
+      custom_input("  Labels ", {}, function(lbl)
+        if not lbl or lbl == "" then
+          return
+        end
+        mutate_pr({ "gh", "pr", "edit", pr.id, "--add-label", lbl }, {
+          success_label = "Label(s) added: " .. pr.label,
+          failed_label = "Failed to add label: ",
+        })
+      end)
+    end,
+  },
+  {
+    text = "󰑓 Reopen",
+    hl = HL.ok,
+    run = function(pr)
+      mutate_pr({ "gh", "pr", "reopen", pr.id }, {
+        success_label = "Reopened: " .. pr.label,
+        failed_label = "Failed to reopen: ",
+      })
+    end,
+  },
 }
-
-local function handle_pr_action(action_key, pr)
-  local id = tostring(pr.number)
-  local pr_num = "#" .. id
-  local label = pr_num .. " " .. pr.title
-
-  if action_key == "checkout" then
-    exec_async({ "gh", "pr", "checkout", id }, {
-      notify = notify_opts,
-      info_label = "Checking out " .. label .. "...",
-      success_label = "Checked out: " .. label,
-      failed_label = "Failed to checkout: ",
-      on_success = invalidate_current_branch,
-    })
-  elseif action_key == "browser" then
-    exec_async({ "gh", "pr", "view", id, "--web" }, {
-      notify = notify_opts,
-      suppress_notify = true,
-      failed_label = "Failed to open browser: ",
-    })
-  elseif action_key == "diff" then
-    exec_async({ "gh", "pr", "checkout", id }, {
-      notify = notify_opts,
-      suppress_notify = true,
-      failed_label = "Failed to checkout for diff: ",
-      on_success = function()
-        invalidate_current_branch()
-        vim.cmd("DiffviewOpen " .. pr.baseRefName .. "...HEAD")
-      end,
-    })
-  elseif action_key == "merge" then
-    exec_async({ "gh", "pr", "merge", id, "--merge" }, {
-      notify = notify_opts,
-      info_label = "Merging " .. label .. "...",
-      success_label = "Merged: " .. label,
-      failed_label = "Failed to merge: ",
-      on_success = prs.drop,
-    })
-  elseif action_key == "squash" then
-    exec_async({ "gh", "pr", "merge", id, "--squash" }, {
-      notify = notify_opts,
-      info_label = "Squash merging " .. label .. "...",
-      success_label = "Squash merged: " .. label,
-      failed_label = "Failed to squash merge: ",
-      on_success = prs.drop,
-    })
-  elseif action_key == "approve" then
-    exec_async({ "gh", "pr", "review", id, "--approve" }, {
-      notify = notify_opts,
-      success_label = "Approved: " .. label,
-      failed_label = "Failed to approve: ",
-      on_success = prs.drop,
-    })
-  elseif action_key == "comment" then
-    prompt_body({}, function(body)
-      if body == "" then
-        return
-      end
-      exec_async({ "gh", "pr", "comment", id, "--body", body }, {
-        notify = notify_opts,
-        success_label = "Comment added to: " .. label,
-        failed_label = "Failed to add comment: ",
-      })
-    end)
-  elseif action_key == "edit_title" then
-    custom_input("  Edit title ", { default = pr.title }, function(title)
-      if not title or title == "" then
-        return
-      end
-      exec_async({ "gh", "pr", "edit", id, "--title", title }, {
-        notify = notify_opts,
-        success_label = "Title updated: " .. label,
-        failed_label = "Failed to update title: ",
-        on_success = prs.drop,
-      })
-    end)
-  elseif action_key == "edit_body" then
-    local default_lines = vim.split(pr.body or "", "\n", { plain = true })
-    prompt_body(default_lines, function(body)
-      exec_async({ "gh", "pr", "edit", id, "--body", body }, {
-        notify = notify_opts,
-        success_label = "Body updated: " .. label,
-        failed_label = "Failed to update body: ",
-        on_success = prs.drop,
-      })
-    end)
-  elseif action_key == "edit_reviewers" then
-    select_reviewers("󰭖 Edit reviewers · " .. pr_num, function(reviewers)
-      if reviewers == "" then
-        return
-      end
-      exec_async({ "gh", "pr", "edit", id, "--add-reviewer", reviewers }, {
-        notify = notify_opts,
-        success_label = "Reviewers updated: " .. label,
-        failed_label = "Failed to update reviewers: ",
-        on_success = prs.drop,
-      })
-    end)
-  elseif action_key == "close" then
-    exec_async({ "gh", "pr", "close", id }, {
-      notify = notify_opts,
-      info_label = "Closing " .. label .. "...",
-      success_label = "Closed: " .. label,
-      failed_label = "Failed to close: ",
-      on_success = prs.drop,
-    })
-  elseif action_key == "to_draft" then
-    exec_async({ "gh", "pr", "ready", id, "--undo" }, {
-      notify = notify_opts,
-      success_label = "Converted to draft: " .. label,
-      failed_label = "Failed to convert to draft: ",
-      on_success = prs.drop,
-    })
-  elseif action_key == "ready" then
-    exec_async({ "gh", "pr", "ready", id }, {
-      notify = notify_opts,
-      success_label = "Marked ready for review: " .. label,
-      failed_label = "Failed to mark ready: ",
-      on_success = prs.drop,
-    })
-  elseif action_key == "request_changes" then
-    prompt_body({}, function(body)
-      if body == "" then
-        return
-      end
-      exec_async({ "gh", "pr", "review", id, "--request-changes", "--body", body }, {
-        notify = notify_opts,
-        success_label = "Requested changes: " .. label,
-        failed_label = "Failed to request changes: ",
-        on_success = prs.drop,
-      })
-    end)
-  elseif action_key == "checks" then
-    utils.term_cmd("gh pr checks " .. id .. " --watch")
-  elseif action_key == "add_label" then
-    custom_input("  Labels ", {}, function(lbl)
-      if not lbl or lbl == "" then
-        return
-      end
-      exec_async({ "gh", "pr", "edit", id, "--add-label", lbl }, {
-        notify = notify_opts,
-        success_label = "Label(s) added: " .. label,
-        failed_label = "Failed to add label: ",
-        on_success = prs.drop,
-      })
-    end)
-  elseif action_key == "reopen" then
-    exec_async({ "gh", "pr", "reopen", id }, {
-      notify = notify_opts,
-      success_label = "Reopened: " .. label,
-      failed_label = "Failed to reopen: ",
-      on_success = prs.drop,
-    })
-  elseif action_key == "copy_url" then
-    vim.fn.setreg("+", pr.url)
-    vim.notify("Copied: " .. pr.url, vim.log.levels.INFO, notify_opts)
-  end
-end
 
 local function show_pr_actions(pr_item)
   local pr = pr_item._pr
@@ -740,10 +781,12 @@ local function show_pr_actions(pr_item)
     local items = {}
 
     for _, a in ipairs(PR_ACTIONS) do
-      table.insert(items, { text = a.text, key = a.key, hl = a.hl, preview = pr_item.preview })
+      table.insert(items, { text = a.text, hl = a.hl, run = a.run, preview = pr_item.preview })
     end
 
-    utils.action_menu(items, pr, handle_pr_action, {
+    local ctx = vim.tbl_extend("force", pr, { id = tostring(pr.number), label = "#" .. pr.number .. " " .. pr.title })
+
+    utils.action_menu(items, ctx, nil, {
       title = { { title, title_hl } },
       width = 0.8,
       height = 0.65,

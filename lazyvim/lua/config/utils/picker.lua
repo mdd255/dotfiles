@@ -81,15 +81,17 @@ function M.menu_picker(items, on_confirm, opts)
   })
 end
 
---- Menu of actions (items with `key`) that dispatches the chosen key.
---- `handler` is either fun(key, ctx) or a table { [key] = fun(ctx) }.
+--- Menu of actions. An item with `run` handles itself; otherwise its `key` goes to
+--- `handler`, either fun(key, ctx) or a table { [key] = fun(ctx) }.
 ---@param actions table[]
 ---@param ctx any
----@param handler fun(key: string, ctx: any)|table<string, fun(ctx: any)>
+---@param handler? fun(key: string, ctx: any)|table<string, fun(ctx: any)>
 ---@param opts? table  menu_picker opts
 function M.action_menu(actions, ctx, handler, opts)
   M.menu_picker(actions, function(item)
-    if type(handler) == "function" then
+    if item.run then
+      item.run(ctx)
+    elseif type(handler) == "function" then
       handler(item.key, ctx)
     elseif handler[item.key] then
       handler[item.key](ctx)

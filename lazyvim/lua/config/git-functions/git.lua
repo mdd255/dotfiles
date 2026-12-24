@@ -138,54 +138,68 @@ function M.git_delete_branch()
   })
 end
 
-local COMMIT_ACTIONS = {
-  { text = " View diff", key = "diff", hl = HL.info },
-  { text = " Copy hash", key = "copy", hl = HL.info },
-  { text = "󰿄 Checkout", key = "checkout", hl = HL.ok },
-  { text = " Cherry-pick", key = "cherry", hl = HL.warn },
-  { text = " Revert", key = "revert", hl = HL.warn },
-  { text = "󰑓 Reset --hard here", key = "reset_hard", hl = HL.err },
-}
-
-local function handle_commit_action(action_key, hash)
-  if action_key == "diff" then
-    vim.cmd("DiffviewOpen " .. hash .. "^!")
-  elseif action_key == "copy" then
-    vim.fn.setreg("+", hash)
-    vim.notify("Copied: " .. hash, vim.log.levels.INFO, notify_opts)
-  elseif action_key == "checkout" then
-    exec_async({ "git", "checkout", hash }, {
+local function reset_hard(ref)
+  utils.confirm_dangerous(" 󱄌 git reset --hard " .. ref .. "?", function()
+    exec_async({ "git", "reset", "--hard", ref }, {
       notify = notify_opts,
-      success_label = "Checked out " .. hash,
-      failed_label = "Failed to checkout: ",
-      on_success = invalidate_current_branch,
+      success_label = "Hard reset to " .. ref .. " successful",
+      failed_label = "Hard reset failed: ",
     })
-  elseif action_key == "cherry" then
-    exec_async({ "git", "cherry-pick", hash }, {
-      notify = notify_opts,
-      info_label = "Cherry-picking " .. hash .. "...",
-      success_label = "Cherry-picked " .. hash,
-      failed_label = "Failed to cherry-pick: ",
-    })
-  elseif action_key == "revert" then
-    exec_async({ "git", "revert", hash, "--no-edit" }, {
-      notify = notify_opts,
-      success_label = "Reverted " .. hash,
-      failed_label = "Failed to revert: ",
-    })
-  elseif action_key == "reset_hard" then
-    utils.confirm_dangerous(" 󱄌 git reset --hard " .. hash .. "?", function()
-      exec_async({ "git", "reset", "--hard", hash }, {
-        notify = notify_opts,
-        success_label = "Reset --hard to " .. hash,
-        failed_label = "Failed to reset: ",
-      })
-    end)
-  end
+  end)
 end
 
+local function cherry_pick(hash)
+  exec_async({ "git", "cherry-pick", hash }, {
+    notify = notify_opts,
+    info_label = "Cherry-picking " .. hash .. "...",
+    success_label = "Cherry-picked " .. hash,
+    failed_label = "Failed to cherry-pick: ",
+  })
+end
+
+local function revert(hash)
+  exec_async({ "git", "revert", hash, "--no-edit" }, {
+    notify = notify_opts,
+    success_label = "Reverted " .. hash,
+    failed_label = "Failed to revert: ",
+  })
+end
+
+local COMMIT_ACTIONS = {
+  {
+    text = " View diff",
+    hl = HL.info,
+    run = function(hash)
+      vim.cmd("DiffviewOpen " .. hash .. "^!")
+    end,
+  },
+  {
+    text = " Copy hash",
+    hl = HL.info,
+    run = function(hash)
+      vim.fn.setreg("+", hash)
+      vim.notify("Copied: " .. hash, vim.log.levels.INFO, notify_opts)
+    end,
+  },
+  {
+    text = "󰿄 Checkout",
+    hl = HL.ok,
+    run = function(hash)
+      exec_async({ "git", "checkout", hash }, {
+        notify = notify_opts,
+        success_label = "Checked out " .. hash,
+        failed_label = "Failed to checkout: ",
+        on_success = invalidate_current_branch,
+      })
+    end,
+  },
+  { text = " Cherry-pick", hl = HL.warn, run = cherry_pick },
+  { text = " Revert", hl = HL.warn, run = revert },
+  { text = "󰑓 Reset --hard here", hl = HL.err, run = reset_hard },
+}
+
 -- vim.ui.select over recent commits, then run a commit action on the chosen hash
-local function select_commit_then(prompt, action_key)
+local function select_commit_then(prompt, action)
   get_recent_commits(30)(function(commits)
     if not commits then
       return
@@ -193,14 +207,14 @@ local function select_commit_then(prompt, action_key)
 
     vim.ui.select(commits, { prompt = prompt }, function(selected)
       if selected then
-        handle_commit_action(action_key, selected:match("^(%S+)"))
+        action(selected:match("^(%S+)"))
       end
     end)
   end)
 end
 
 function M.git_cherry_pick()
-  select_commit_then(" Select commit to cherry-pick: ", "cherry")
+  select_commit_then(" Select commit to cherry-pick: ", cherry_pick)
 end
 
 function M.git_cherry_pick_abort()
@@ -212,7 +226,7 @@ function M.git_cherry_pick_abort()
 end
 
 function M.git_revert()
-  select_commit_then("Select commit to revert: ", "revert")
+  select_commit_then("Select commit to revert: ", revert)
 end
 
 function M.get_current_file_history()
@@ -287,15 +301,7 @@ local function reset_picker(title, title_hl, on_confirm)
 end
 
 function M.git_reset_hard()
-  reset_picker(" Reset --hard", "DiagnosticError", function(hash)
-    utils.confirm_dangerous("  git reset --hard " .. hash .. "?", function()
-      exec_async({ "git", "reset", "--hard", hash }, {
-        notify = notify_opts,
-        success_label = "Hard reset to " .. hash .. " successful",
-        failed_label = "Hard reset failed: ",
-      })
-    end)
-  end)
+  reset_picker(" Reset --hard", "DiagnosticError", reset_hard)
 end
 
 function M.git_reset_to_branch()
@@ -303,15 +309,7 @@ function M.git_reset_to_branch()
     title = " Reset --hard to branch",
     title_hl = "DiagnosticError",
     exclude_current = true,
-    on_confirm = function(branch)
-      utils.confirm_dangerous("  git reset --hard " .. branch .. "?", function()
-        exec_async({ "git", "reset", "--hard", branch }, {
-          notify = notify_opts,
-          success_label = "Hard reset to " .. branch .. " successful",
-          failed_label = "Hard reset failed: ",
-        })
-      end)
-    end,
+    on_confirm = reset_hard,
   })
 end
 
@@ -506,7 +504,7 @@ function M.git_log()
 
         if item and item._hash then
           vim.schedule(function()
-            utils.action_menu(COMMIT_ACTIONS, item._hash, handle_commit_action, {
+            utils.action_menu(COMMIT_ACTIONS, item._hash, nil, {
               title = "  Commit " .. item._hash,
               height = 0.4,
             })

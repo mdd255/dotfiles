@@ -91,97 +91,124 @@ end
 
 local confirm_dangerous = utils.confirm_dangerous
 
+local mutate_run = utils.mutator(notify_opts, runs.drop)
+
 local RUN_ACTIONS = {
-  { text = "󰑓 re-run", key = "rerun", hl = HL.ok },
-  { text = "󰑓 re-run failed jobs", key = "rerun_failed", hl = HL.warn },
-  { text = " view log", key = "view_log", hl = HL.info },
-  { text = " view log (failed)", key = "view_log_failed", hl = HL.info },
-  { text = " watch live", key = "watch", hl = HL.info },
-  { text = "󰹪 view jobs", key = "view_jobs", hl = HL.info },
-  { text = "󰊯 open in browser", key = "browser", hl = HL.info },
-  { text = " copy URL", key = "copy_url", hl = HL.info },
-  { text = " download artifacts", key = "download", hl = HL.info },
-  { text = "󰜺 cancel", key = "cancel", hl = HL.err },
-  { text = " delete", key = "delete", hl = HL.err },
+  {
+    text = "󰑓 re-run",
+    hl = HL.ok,
+    run = function(run)
+      mutate_run({ "gh", "run", "rerun", run.id }, {
+        info_label = "Re-running " .. run.label .. "...",
+        success_label = "Re-run triggered: " .. run.label,
+        failed_label = "Failed to re-run: ",
+      })
+    end,
+  },
+  {
+    text = "󰑓 re-run failed jobs",
+    hl = HL.warn,
+    run = function(run)
+      mutate_run({ "gh", "run", "rerun", "--failed", run.id }, {
+        info_label = "Re-running failed jobs for " .. run.label .. "...",
+        success_label = "Re-run failed jobs triggered: " .. run.label,
+        failed_label = "Failed to re-run failed jobs: ",
+      })
+    end,
+  },
+  {
+    text = " view log",
+    hl = HL.info,
+    run = function(run)
+      term_cmd("gh run view " .. vim.fn.shellescape(run.id) .. " --log 2>&1 | less -R")
+    end,
+  },
+  {
+    text = " view log (failed)",
+    hl = HL.info,
+    run = function(run)
+      term_cmd("gh run view " .. vim.fn.shellescape(run.id) .. " --log-failed 2>&1 | less -R")
+    end,
+  },
+  {
+    text = " watch live",
+    hl = HL.info,
+    run = function(run)
+      term_cmd("gh run watch " .. vim.fn.shellescape(run.id))
+    end,
+  },
+  {
+    text = "󰹪 view jobs",
+    hl = HL.info,
+    run = function(run)
+      term_cmd("gh run view " .. vim.fn.shellescape(run.id) .. " 2>&1 | less")
+    end,
+  },
+  {
+    text = "󰊯 open in browser",
+    hl = HL.info,
+    run = function(run)
+      exec_async({ "gh", "run", "view", run.id, "--web" }, {
+        notify = notify_opts,
+        suppress_notify = true,
+        failed_label = "Failed to open browser: ",
+      })
+    end,
+  },
+  {
+    text = " copy URL",
+    hl = HL.info,
+    run = function(run)
+      if run.url and run.url ~= vim.NIL and run.url ~= "" then
+        vim.fn.setreg("+", run.url)
+        vim.notify("Copied: " .. run.url, vim.log.levels.INFO, notify_opts)
+      else
+        vim.notify("No URL for this run", vim.log.levels.WARN, notify_opts)
+      end
+    end,
+  },
+  {
+    text = " download artifacts",
+    hl = HL.info,
+    run = function(run)
+      custom_input("  Download dir ", { default = "." }, function(dir)
+        local target = (dir and dir ~= "") and dir or "."
+        exec_async({ "gh", "run", "download", run.id, "-D", target }, {
+          notify = notify_opts,
+          info_label = "Downloading artifacts for " .. run.label .. "...",
+          success_label = "Artifacts downloaded to " .. target,
+          failed_label = "Failed to download artifacts: ",
+        })
+      end)
+    end,
+  },
+  {
+    text = "󰜺 cancel",
+    hl = HL.err,
+    run = function(run)
+      confirm_dangerous(" 󰜺 Cancel run " .. run.label .. "?", function()
+        mutate_run({ "gh", "run", "cancel", run.id }, {
+          info_label = "Cancelling " .. run.label .. "...",
+          success_label = "Cancelled: " .. run.label,
+          failed_label = "Failed to cancel: ",
+        })
+      end)
+    end,
+  },
+  {
+    text = " delete",
+    hl = HL.err,
+    run = function(run)
+      confirm_dangerous(" 󰧧 DELETE run " .. run.label .. "?", function()
+        mutate_run({ "gh", "run", "delete", run.id }, {
+          info_label = "Deleting " .. run.label .. "...",
+          success_label = "Deleted: " .. run.label,
+          failed_label = "Failed to delete: ",
+        })
+      end)
+    end,
+  },
 }
-
-local function run_action(action_key, run)
-  if not run then
-    return
-  end
-
-  local id = tostring(run.databaseId)
-  local label = "#" .. id .. " (" .. (run.workflowName or "") .. ")"
-
-  if action_key == "rerun" then
-    exec_async({ "gh", "run", "rerun", id }, {
-      notify = notify_opts,
-      info_label = "Re-running " .. label .. "...",
-      success_label = "Re-run triggered: " .. label,
-      failed_label = "Failed to re-run: ",
-      on_success = runs.drop,
-    })
-  elseif action_key == "rerun_failed" then
-    exec_async({ "gh", "run", "rerun", "--failed", id }, {
-      notify = notify_opts,
-      info_label = "Re-running failed jobs for " .. label .. "...",
-      success_label = "Re-run failed jobs triggered: " .. label,
-      failed_label = "Failed to re-run failed jobs: ",
-      on_success = runs.drop,
-    })
-  elseif action_key == "view_log" then
-    term_cmd("gh run view " .. vim.fn.shellescape(id) .. " --log 2>&1 | less -R")
-  elseif action_key == "view_log_failed" then
-    term_cmd("gh run view " .. vim.fn.shellescape(id) .. " --log-failed 2>&1 | less -R")
-  elseif action_key == "watch" then
-    term_cmd("gh run watch " .. vim.fn.shellescape(id))
-  elseif action_key == "view_jobs" then
-    term_cmd("gh run view " .. vim.fn.shellescape(id) .. " 2>&1 | less")
-  elseif action_key == "browser" then
-    exec_async({ "gh", "run", "view", id, "--web" }, {
-      notify = notify_opts,
-      suppress_notify = true,
-      failed_label = "Failed to open browser: ",
-    })
-  elseif action_key == "download" then
-    custom_input("  Download dir ", { default = "." }, function(dir)
-      local target = (dir and dir ~= "") and dir or "."
-      exec_async({ "gh", "run", "download", id, "-D", target }, {
-        notify = notify_opts,
-        info_label = "Downloading artifacts for " .. label .. "...",
-        success_label = "Artifacts downloaded to " .. target,
-        failed_label = "Failed to download artifacts: ",
-      })
-    end)
-  elseif action_key == "cancel" then
-    confirm_dangerous(" 󰜺 Cancel run " .. label .. "?", function()
-      exec_async({ "gh", "run", "cancel", id }, {
-        notify = notify_opts,
-        info_label = "Cancelling " .. label .. "...",
-        success_label = "Cancelled: " .. label,
-        failed_label = "Failed to cancel: ",
-        on_success = runs.drop,
-      })
-    end)
-  elseif action_key == "delete" then
-    confirm_dangerous(" 󰧧 DELETE run " .. label .. "?", function()
-      exec_async({ "gh", "run", "delete", id }, {
-        notify = notify_opts,
-        info_label = "Deleting " .. label .. "...",
-        success_label = "Deleted: " .. label,
-        failed_label = "Failed to delete: ",
-        on_success = runs.drop,
-      })
-    end)
-  elseif action_key == "copy_url" then
-    if run.url and run.url ~= vim.NIL and run.url ~= "" then
-      vim.fn.setreg("+", run.url)
-      vim.notify("Copied: " .. run.url, vim.log.levels.INFO, notify_opts)
-    else
-      vim.notify("No URL for this run", vim.log.levels.WARN, notify_opts)
-    end
-  end
-end
 
 local open_actions_picker = utils.cached_picker({
   name = "runs",
@@ -223,7 +250,11 @@ local open_actions_picker = utils.cached_picker({
     }
   end,
   on_confirm = function(item)
-    utils.action_menu(RUN_ACTIONS, item._run, run_action, {
+    local run = item._run
+    local id = tostring(run.databaseId)
+    local ctx = vim.tbl_extend("force", run, { id = id, label = "#" .. id .. " (" .. (run.workflowName or "") .. ")" })
+
+    utils.action_menu(RUN_ACTIONS, ctx, nil, {
       title = "  Action ",
       height = 0.55,
     })

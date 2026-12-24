@@ -67,107 +67,119 @@ local CONTAINER_FILTERS = {
   { name = "Stopped", args = { "-a", "--filter", "status=exited" } },
 }
 
-local CONTAINER_ACTIONS = {
-  { text = " exec", key = "exec_bash", hl = HL.ok },
-  { text = "󰦪 view logs", key = "view_logs", hl = HL.info },
-  { text = " stats", key = "stats", hl = HL.info },
-  { text = " stop", key = "stop", hl = HL.warn },
-  { text = " start", key = "start", hl = HL.ok },
-  { text = " restart", key = "restart", hl = HL.warn },
-  { text = "󰏤 pause", key = "pause", hl = HL.warn },
-  { text = " unpause", key = "unpause", hl = HL.ok },
-  { text = " remove", key = "remove", hl = HL.err },
-  { text = "✏ rename", key = "rename", hl = HL.ident },
-  { text = " inspect", key = "inspect", hl = HL.info },
-  { text = " copy name", key = "copy_name", hl = HL.info },
-}
-
-local CONTAINER_CMD_ACTIONS = {
-  stop = { args = { "stop" }, verb = "Stopping", past = "Stopped" },
-  start = { args = { "start" }, verb = "Starting", past = "Started" },
-  restart = { args = { "restart" }, verb = "Restarting", past = "Restarted" },
-  pause = { args = { "pause" }, verb = "Pausing", past = "Paused" },
-  unpause = { args = { "unpause" }, verb = "Unpausing", past = "Unpaused" },
-  remove = { args = { "rm", "-f" }, verb = "Removing", past = "Removed" },
-}
-
-local function run_container_action(action_key, containers)
-  local def = CONTAINER_CMD_ACTIONS[action_key]
-
-  if def then
-    local function run_all()
-      local on_success, on_failure = once_after(#containers, container_mutate_success)
-
-      for _, c in ipairs(containers) do
-        local args = vim.list_extend({ "docker" }, def.args)
-        table.insert(args, c.ID)
-
-        exec_async(args, {
-          notify = notify_opts,
-          info_label = def.verb .. " " .. c.Names .. "...",
-          success_label = def.past .. " " .. c.Names,
-          failed_label = "Failed to " .. action_key .. " " .. c.Names .. ": ",
-          on_success = on_success,
-          on_failure = on_failure,
-        })
-      end
-    end
-
-    if action_key == "remove" then
-      utils.confirm_dangerous(" 󰧧 Remove " .. #containers .. " container(s)?", run_all)
-    else
-      run_all()
-    end
-
-    return
-  end
-
-  if action_key == "exec_bash" then
-    for _, c in ipairs(containers) do
-      term_cmd("docker exec -it " .. vim.fn.shellescape(c.Names) .. " sh")
-    end
-  elseif action_key == "view_logs" then
-    for _, c in ipairs(containers) do
-      term_cmd("docker logs -f --tail=100 " .. vim.fn.shellescape(c.Names))
-    end
-  elseif action_key == "stats" then
-    local names = vim.tbl_map(function(c)
-      return vim.fn.shellescape(c.Names)
-    end, containers)
-
-    term_cmd("docker stats " .. table.concat(names, " "))
-  elseif action_key == "inspect" then
-    for _, c in ipairs(containers) do
-      term_cmd("docker inspect " .. vim.fn.shellescape(c.Names) .. " | less")
-    end
-  elseif action_key == "rename" then
+-- one `docker <args> <id>` per selected container, reopening the picker once all are done
+local function container_command(name, args, verb, past)
+  return function(containers)
     local on_success, on_failure = once_after(#containers, container_mutate_success)
 
     for _, c in ipairs(containers) do
-      custom_input("  Rename " .. c.Names .. ":", { default = c.Names }, function(new_name)
-        if not new_name or new_name == "" or new_name == c.Names then
-          on_failure()
-          return
-        end
+      local cmd = vim.list_extend({ "docker" }, args)
+      table.insert(cmd, c.ID)
 
-        exec_async({ "docker", "rename", c.Names, new_name }, {
-          notify = notify_opts,
-          success_label = "Renamed " .. c.Names .. " → " .. new_name,
-          failed_label = "Failed to rename: ",
-          on_success = on_success,
-          on_failure = on_failure,
-        })
-      end)
+      exec_async(cmd, {
+        notify = notify_opts,
+        info_label = verb .. " " .. c.Names .. "...",
+        success_label = past .. " " .. c.Names,
+        failed_label = "Failed to " .. name .. " " .. c.Names .. ": ",
+        on_success = on_success,
+        on_failure = on_failure,
+      })
     end
-  elseif action_key == "copy_name" then
-    local names = vim.tbl_map(function(c)
-      return c.Names
-    end, containers)
-    local joined = table.concat(names, "\n")
-    vim.fn.setreg("+", joined)
-    vim.notify("Copied: " .. joined, vim.log.levels.INFO, notify_opts)
   end
 end
+
+local remove_containers = container_command("remove", { "rm", "-f" }, "Removing", "Removed")
+
+local CONTAINER_ACTIONS = {
+  {
+    text = " exec",
+    hl = HL.ok,
+    run = function(containers)
+      for _, c in ipairs(containers) do
+        term_cmd("docker exec -it " .. vim.fn.shellescape(c.Names) .. " sh")
+      end
+    end,
+  },
+  {
+    text = "󰦪 view logs",
+    hl = HL.info,
+    run = function(containers)
+      for _, c in ipairs(containers) do
+        term_cmd("docker logs -f --tail=100 " .. vim.fn.shellescape(c.Names))
+      end
+    end,
+  },
+  {
+    text = " stats",
+    hl = HL.info,
+    run = function(containers)
+      local names = vim.tbl_map(function(c)
+        return vim.fn.shellescape(c.Names)
+      end, containers)
+
+      term_cmd("docker stats " .. table.concat(names, " "))
+    end,
+  },
+  { text = " stop", hl = HL.warn, run = container_command("stop", { "stop" }, "Stopping", "Stopped") },
+  { text = " start", hl = HL.ok, run = container_command("start", { "start" }, "Starting", "Started") },
+  { text = " restart", hl = HL.warn, run = container_command("restart", { "restart" }, "Restarting", "Restarted") },
+  { text = "󰏤 pause", hl = HL.warn, run = container_command("pause", { "pause" }, "Pausing", "Paused") },
+  { text = " unpause", hl = HL.ok, run = container_command("unpause", { "unpause" }, "Unpausing", "Unpaused") },
+  {
+    text = " remove",
+    hl = HL.err,
+    run = function(containers)
+      utils.confirm_dangerous(" 󰧧 Remove " .. #containers .. " container(s)?", function()
+        remove_containers(containers)
+      end)
+    end,
+  },
+  {
+    text = "✏ rename",
+    hl = HL.ident,
+    run = function(containers)
+      local on_success, on_failure = once_after(#containers, container_mutate_success)
+
+      for _, c in ipairs(containers) do
+        custom_input("  Rename " .. c.Names .. ":", { default = c.Names }, function(new_name)
+          if not new_name or new_name == "" or new_name == c.Names then
+            on_failure()
+            return
+          end
+
+          exec_async({ "docker", "rename", c.Names, new_name }, {
+            notify = notify_opts,
+            success_label = "Renamed " .. c.Names .. " → " .. new_name,
+            failed_label = "Failed to rename: ",
+            on_success = on_success,
+            on_failure = on_failure,
+          })
+        end)
+      end
+    end,
+  },
+  {
+    text = " inspect",
+    hl = HL.info,
+    run = function(containers)
+      for _, c in ipairs(containers) do
+        term_cmd("docker inspect " .. vim.fn.shellescape(c.Names) .. " | less")
+      end
+    end,
+  },
+  {
+    text = " copy name",
+    hl = HL.info,
+    run = function(containers)
+      local names = vim.tbl_map(function(c)
+        return c.Names
+      end, containers)
+      local joined = table.concat(names, "\n")
+      vim.fn.setreg("+", joined)
+      vim.notify("Copied: " .. joined, vim.log.levels.INFO, notify_opts)
+    end,
+  },
+}
 
 local function fetch_containers_raw(filter_args, callback)
   local cmd = vim.list_extend({ "docker", "ps", "--format", "{{json .}}" }, filter_args)
@@ -253,22 +265,13 @@ open_container_picker = utils.cached_picker({
     }
   end,
   on_confirm = function(selected)
-    utils.action_menu(CONTAINER_ACTIONS, selected, run_container_action, { height = 0.5 })
+    utils.action_menu(CONTAINER_ACTIONS, selected, nil, { height = 0.5 })
   end,
 })
 
 M.docker_containers = open_container_picker
 
 -- ── Images ────────────────────────────────────────────────────────────────────
-
-local IMAGE_ACTIONS = {
-  { text = " run (interactive)", key = "run_interactive", hl = HL.ok },
-  { text = " run (detached)", key = "run_detached", hl = HL.ok },
-  { text = " remove", key = "remove_force", hl = HL.err },
-  { text = "󰓼 tag", key = "tag", hl = HL.ident },
-  { text = " inspect", key = "inspect", hl = HL.info },
-  { text = "󰋚 history", key = "history", hl = HL.info },
-}
 
 local function image_label(img)
   if img.Repository and img.Repository ~= "<none>" then
@@ -289,91 +292,120 @@ local function image_ref(img)
   return img.ID
 end
 
-local function run_image_action(action_key, images)
-  if action_key == "run_interactive" then
-    for _, img in ipairs(images) do
-      term_cmd("docker run -it --rm " .. vim.fn.shellescape(image_ref(img)) .. " bash")
-    end
-  elseif action_key == "run_detached" then
-    local img = images[1]
-
-    if not img then
-      return
-    end
-
-    utils.form({
-      title = "   Run detached · " .. image_ref(img) .. " ",
-      submit_label = "run",
-      fields = {
-        { key = "name", icon = "", label = "Name", hint = "container name (optional)" },
-        { key = "ports", icon = "", label = "Ports", hint = "e.g. 8080:80 (optional)" },
-      },
-      on_submit = function(d)
-        local args = { "docker", "run", "-d" }
-
-        if d.name ~= "" then
-          vim.list_extend(args, { "--name", d.name })
-        end
-
-        if d.ports ~= "" then
-          vim.list_extend(args, { "-p", d.ports })
-        end
-
-        table.insert(args, image_ref(img))
-
-        exec_async(args, {
-          notify = notify_opts,
-          info_label = "Starting " .. image_ref(img) .. "...",
-          success_label = "Container started",
-          failed_label = "Failed to start container: ",
-          on_success = container_mutate_success,
-        })
-      end,
-    })
-  elseif action_key == "remove_force" then
-    utils.confirm_dangerous(" 󰧧 Force-remove " .. #images .. " image(s)?", function()
-      local on_success, on_failure = once_after(#images, image_mutate_success)
-
+local IMAGE_ACTIONS = {
+  {
+    text = " run (interactive)",
+    hl = HL.ok,
+    run = function(images)
       for _, img in ipairs(images) do
-        exec_async({ "docker", "rmi", "-f", img.ID }, {
-          notify = notify_opts,
-          info_label = "Force removing " .. image_ref(img) .. "...",
-          success_label = "Removed " .. image_ref(img),
-          failed_label = "Failed to remove: ",
-          on_success = on_success,
-          on_failure = on_failure,
-        })
+        term_cmd("docker run -it --rm " .. vim.fn.shellescape(image_ref(img)) .. " bash")
       end
-    end)
-  elseif action_key == "tag" then
-    local img = images[1]
+    end,
+  },
+  {
+    text = " run (detached)",
+    hl = HL.ok,
+    run = function(images)
+      local img = images[1]
 
-    if not img then
-      return
-    end
-
-    custom_input("  New tag ", { default = image_ref(img) }, function(new_tag)
-      if not new_tag or new_tag == "" then
+      if not img then
         return
       end
 
-      exec_async({ "docker", "tag", img.ID, new_tag }, {
-        notify = notify_opts,
-        success_label = "Tagged as " .. new_tag,
-        failed_label = "Failed to tag: ",
-        on_success = image_mutate_success,
+      utils.form({
+        title = "   Run detached · " .. image_ref(img) .. " ",
+        submit_label = "run",
+        fields = {
+          { key = "name", icon = "", label = "Name", hint = "container name (optional)" },
+          { key = "ports", icon = "", label = "Ports", hint = "e.g. 8080:80 (optional)" },
+        },
+        on_submit = function(d)
+          local args = { "docker", "run", "-d" }
+
+          if d.name ~= "" then
+            vim.list_extend(args, { "--name", d.name })
+          end
+
+          if d.ports ~= "" then
+            vim.list_extend(args, { "-p", d.ports })
+          end
+
+          table.insert(args, image_ref(img))
+
+          exec_async(args, {
+            notify = notify_opts,
+            info_label = "Starting " .. image_ref(img) .. "...",
+            success_label = "Container started",
+            failed_label = "Failed to start container: ",
+            on_success = container_mutate_success,
+          })
+        end,
       })
-    end)
-  elseif action_key == "inspect" then
-    for _, img in ipairs(images) do
-      term_cmd("docker inspect " .. vim.fn.shellescape(img.ID) .. " | less")
-    end
-  elseif action_key == "history" then
-    for _, img in ipairs(images) do
-      term_cmd("docker history " .. vim.fn.shellescape(image_ref(img)))
-    end
-  end
-end
+    end,
+  },
+  {
+    text = " remove",
+    hl = HL.err,
+    run = function(images)
+      utils.confirm_dangerous(" 󰧧 Force-remove " .. #images .. " image(s)?", function()
+        local on_success, on_failure = once_after(#images, image_mutate_success)
+
+        for _, img in ipairs(images) do
+          exec_async({ "docker", "rmi", "-f", img.ID }, {
+            notify = notify_opts,
+            info_label = "Force removing " .. image_ref(img) .. "...",
+            success_label = "Removed " .. image_ref(img),
+            failed_label = "Failed to remove: ",
+            on_success = on_success,
+            on_failure = on_failure,
+          })
+        end
+      end)
+    end,
+  },
+  {
+    text = "󰓼 tag",
+    hl = HL.ident,
+    run = function(images)
+      local img = images[1]
+
+      if not img then
+        return
+      end
+
+      custom_input("  New tag ", { default = image_ref(img) }, function(new_tag)
+        if not new_tag or new_tag == "" then
+          return
+        end
+
+        exec_async({ "docker", "tag", img.ID, new_tag }, {
+          notify = notify_opts,
+          success_label = "Tagged as " .. new_tag,
+          failed_label = "Failed to tag: ",
+          on_success = image_mutate_success,
+        })
+      end)
+    end,
+  },
+  {
+    text = " inspect",
+    hl = HL.info,
+    run = function(images)
+      for _, img in ipairs(images) do
+        term_cmd("docker inspect " .. vim.fn.shellescape(img.ID) .. " | less")
+      end
+    end,
+  },
+  {
+    text = "󰋚 history",
+    hl = HL.info,
+    run = function(images)
+      for _, img in ipairs(images) do
+        term_cmd("docker history " .. vim.fn.shellescape(image_ref(img)))
+      end
+    end,
+  },
+}
 
 images = cache.resource({
   name = "docker.images",
@@ -436,7 +468,7 @@ open_image_picker = utils.cached_picker({
     }
   end,
   on_confirm = function(selected)
-    utils.action_menu(IMAGE_ACTIONS, selected, run_image_action, { height = 0.5 })
+    utils.action_menu(IMAGE_ACTIONS, selected, nil, { height = 0.5 })
   end,
 })
 

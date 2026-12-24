@@ -120,4 +120,14 @@ function M.exec_async(cmd, opts)
   end)
 end
 
+--- exec_async for commands that change what a picker shows: reports under `notify`
+--- and calls `changed` after every success, so no action can forget to.
+---@param notify table vim.notify opts
+---@param changed fun()
+function M.mutator(notify, changed)
+  return function(cmd, opts)
+    M.exec_async(cmd, vim.tbl_extend("error", opts, { notify = notify, on_success = changed }))
+  end
+end
+
 return M
