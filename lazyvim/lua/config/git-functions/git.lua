@@ -22,12 +22,21 @@ local function get_recent_commits(limit)
       local commits = {}
       for line in out:gmatch("[^\r\n]+") do
         if line ~= "" then
-          table.insert(commits, line)
+          table.insert(commits, { text = line, _hash = line:match("^(%S+)") })
         end
       end
       return commits
     end
   )
+end
+
+local function format_commit(item)
+  local hash, rest = item.text:match("^(%S+)%s+(.*)$")
+
+  return {
+    { (hash or item.text) .. " ", "DiagnosticInfo" },
+    { rest or "", "Normal" },
+  }
 end
 
 local function get_stashes()
@@ -198,23 +207,24 @@ local COMMIT_ACTIONS = {
   { text = "󰑓 Reset --hard here", hl = HL.err, run = reset_hard },
 }
 
--- vim.ui.select over recent commits, then run a commit action on the chosen hash
-local function select_commit_then(prompt, action)
+local function choose_commit(title, title_hl, on_confirm)
   get_recent_commits(30)(function(commits)
     if not commits then
       return
     end
 
-    vim.ui.select(commits, { prompt = prompt }, function(selected)
-      if selected then
-        action(selected:match("^(%S+)"))
-      end
-    end)
+    utils.menu_picker(commits, function(item)
+      on_confirm(item._hash)
+    end, {
+      title = { { title, title_hl } },
+      width = 0.55,
+      format = format_commit,
+    })
   end)
 end
 
 function M.git_cherry_pick()
-  select_commit_then(" Select commit to cherry-pick: ", cherry_pick)
+  choose_commit(" Cherry-pick", "DiagnosticWarn", cherry_pick)
 end
 
 function M.git_cherry_pick_abort()
@@ -226,7 +236,7 @@ function M.git_cherry_pick_abort()
 end
 
 function M.git_revert()
-  select_commit_then("Select commit to revert: ", revert)
+  choose_commit(" Revert", "DiagnosticWarn", revert)
 end
 
 function M.get_current_file_history()
@@ -271,37 +281,8 @@ function M.git_stash_drop()
   end, "DiagnosticError")
 end
 
-local function reset_picker(title, title_hl, on_confirm)
-  get_recent_commits(30)(function(commits)
-    if not commits then
-      return
-    end
-
-    local items = {}
-
-    for _, line in ipairs(commits) do
-      table.insert(items, { text = line, _hash = line:match("^(%S+)") })
-    end
-
-    utils.menu_picker(items, function(item)
-      on_confirm(item._hash)
-    end, {
-      title = { { title, title_hl } },
-      width = 0.55,
-      format = function(item, _)
-        local hash, rest = item.text:match("^(%S+)%s+(.*)$")
-
-        return {
-          { (hash or item.text) .. " ", "DiagnosticInfo" },
-          { rest or "", "Normal" },
-        }
-      end,
-    })
-  end)
-end
-
 function M.git_reset_hard()
-  reset_picker(" Reset --hard", "DiagnosticError", reset_hard)
+  choose_commit(" Reset --hard", "DiagnosticError", reset_hard)
 end
 
 function M.git_reset_to_branch()
@@ -314,7 +295,7 @@ function M.git_reset_to_branch()
 end
 
 function M.git_reset_soft()
-  reset_picker(" Reset --soft", "DiagnosticWarn", function(hash)
+  choose_commit(" Reset --soft", "DiagnosticWarn", function(hash)
     exec_async({ "git", "reset", "--soft", hash }, {
       notify = notify_opts,
       success_label = "Soft reset to " .. hash .. " successful",
@@ -477,24 +458,11 @@ function M.git_log()
       return
     end
 
-    local items = {}
-
-    for _, line in ipairs(commits) do
-      table.insert(items, { text = line, _hash = line:match("^(%S+)") })
-    end
-
     snacks.picker.pick({
       finder = function()
-        return items
+        return commits
       end,
-      format = function(item, _)
-        local hash, rest = item.text:match("^(%S+)%s+(.*)$")
-
-        return {
-          { (hash or item.text) .. " ", "DiagnosticInfo" },
-          { rest or "", "Normal" },
-        }
-      end,
+      format = format_commit,
       layout = custom_layout({
         title = { { "  Commit log ", "DiagnosticInfo" } },
         width = 0.8,
