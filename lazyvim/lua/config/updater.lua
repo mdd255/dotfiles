@@ -1,8 +1,8 @@
--- Plugin (lazy) + mason updates: on demand (dashboard) and automatically every 4h.
+-- Plugin (lazy) + mason updates: on demand (dashboard) and automatically every day.
 local M = {}
 
 local uv = vim.uv or vim.loop
-local INTERVAL_S = 4 * 60 * 60
+local INTERVAL_S = 24 * 60 * 60
 local CHECK_EVERY_MS = 60 * 60 * 1000 -- long-running sessions re-check hourly
 local LOCK_STALE_S = 60 * 60
 
@@ -188,7 +188,7 @@ local function run_if_due()
   end
 end
 
---- Run update_all in the background at most once every 4h.
+--- Run update_all in the background at most once every day.
 function M.schedule_daily()
   vim.fn.mkdir(state_dir, "p")
   -- let startup settle (sessions, LSP) before hitting git and the network

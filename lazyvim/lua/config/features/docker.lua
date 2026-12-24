@@ -31,14 +31,16 @@ end
 
 local open_container_picker
 local open_image_picker
+local containers
+local images
 
 local function container_mutate_success()
-  cache.evict_pattern("docker.containers")
+  containers.drop()
   open_container_picker()
 end
 
 local function image_mutate_success()
-  cache.evict_pattern("docker.images")
+  images.drop()
   open_image_picker()
 end
 
@@ -182,19 +184,16 @@ local function fetch_containers_raw(filter_args, callback)
   utils.system_async(cmd, notify_opts, "Failed to list containers", parse_json_lines)(callback)
 end
 
-local function container_cache_key(f)
-  return "docker.containers." .. table.concat(f.args, "_")
-end
-
-local _container_fetchers = cache.wrap_filters(CONTAINER_FILTERS, 30000, container_cache_key, function(f)
-  return function(cb)
-    fetch_containers_raw(f.args, cb)
-  end
-end)
-
-local function get_containers(f, callback)
-  _container_fetchers[container_cache_key(f)](callback)
-end
+containers = cache.resource({
+  name = "docker.containers",
+  ttl = 30000,
+  key = function(f)
+    return table.concat(f.args, "_")
+  end,
+  fetch = function(callback, _, f)
+    fetch_containers_raw(f.args, callback)
+  end,
+})
 
 local function container_preview(c)
   return table.concat({
@@ -212,7 +211,7 @@ end
 open_container_picker = function(filter_idx)
   filter_idx = filter_idx or 1
   local f = CONTAINER_FILTERS[filter_idx]
-  if not cache.is_cached(container_cache_key(f)) then
+  if not containers.is_cached(f) then
     vim.notify("Loading containers...", vim.log.levels.INFO, notify_opts)
   end
 
@@ -240,7 +239,7 @@ open_container_picker = function(filter_idx)
     end
   end
 
-  get_containers(f, function(containers)
+  containers.get(function(containers)
     if not containers then
       notify_fetch_failed()
       return
@@ -291,9 +290,9 @@ open_container_picker = function(filter_idx)
           end)
         end,
         refresh = make_refresh_action(function()
-          cache.invalidate_pattern("docker.containers")
+          containers.drop()
         end, function(cb)
-          get_containers(f, cb)
+          containers.get(cb, f)
         end, populate_items),
       },
       win = {
@@ -439,16 +438,16 @@ local function run_image_action(action_key, images)
   end
 end
 
-local get_images = cache.wrap(
-  "docker.images",
-  100000,
-  utils.system_async(
+images = cache.resource({
+  name = "docker.images",
+  ttl = 100000,
+  fetch = utils.system_async(
     { "docker", "images", "--format", "{{json .}}" },
     notify_opts,
     "Failed to list images",
     parse_json_lines
-  )
-)
+  ),
+})
 
 local function image_preview(img)
   return table.concat({
@@ -461,7 +460,7 @@ local function image_preview(img)
 end
 
 open_image_picker = function()
-  if not cache.is_cached("docker.images") then
+  if not images.is_cached() then
     vim.notify("Loading images...", vim.log.levels.INFO, notify_opts)
   end
 
@@ -488,7 +487,7 @@ open_image_picker = function()
     end
   end
 
-  get_images(function(images)
+  images.get(function(images)
     if not images then
       notify_fetch_failed()
       return
@@ -518,9 +517,7 @@ open_image_picker = function()
       }),
       multi = { "confirm" },
       actions = {
-        refresh = make_refresh_action(function()
-          cache.invalidate("docker.images")
-        end, get_images, populate_items),
+        refresh = make_refresh_action(images.drop, images.get, populate_items),
       },
       win = {
         input = {
@@ -555,8 +552,22 @@ function M.docker_build()
     title = "   Docker build ",
     submit_label = "build",
     fields = {
-      { key = "tag", icon = "", label = "Image tag", value = default_tag, hint = "image name[:tag]", required = true },
-      { key = "dockerfile", icon = "", label = "Dockerfile", value = "Dockerfile", hint = "path to Dockerfile", required = true },
+      {
+        key = "tag",
+        icon = "",
+        label = "Image tag",
+        value = default_tag,
+        hint = "image name[:tag]",
+        required = true,
+      },
+      {
+        key = "dockerfile",
+        icon = "",
+        label = "Dockerfile",
+        value = "Dockerfile",
+        hint = "path to Dockerfile",
+        required = true,
+      },
     },
     on_submit = function(d)
       term_cmd("docker build -t " .. vim.fn.shellescape(d.tag) .. " -f " .. vim.fn.shellescape(d.dockerfile) .. " .")

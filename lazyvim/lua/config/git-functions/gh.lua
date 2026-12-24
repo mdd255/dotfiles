@@ -19,96 +19,116 @@ local M = {}
 
 local CREATING_NOTIF_ID = "gh_pr_creating"
 
-local get_gh_accounts = cache.wrap("gh.accounts", GH_TTL_MS, function(callback)
-  utils.run({ "gh", "auth", "status" }, {}, function(result)
-    if result.code ~= 0 then
-      vim.notify(
-        "Failed to get GitHub accounts: " .. (result.stderr or "unknown error"),
-        vim.log.levels.ERROR,
-        notify_opts
-      )
-
-      callback(nil)
-      return
-    end
-
-    local seen = {}
-    local accounts = {}
-
-    for line in (result.stdout or ""):gmatch("[^\r\n]+") do
-      local account = line:match(" account (%S+) %(")
-
-      if account and not seen[account] then
-        seen[account] = true
-        table.insert(accounts, account)
-      end
-    end
-
-    if #accounts == 0 then
-      vim.notify("No GitHub accounts found", vim.log.levels.WARN, notify_opts)
-      callback(nil)
-      return
-    end
-
-    callback(accounts)
-  end)
-end)
-
-local fetch_repo_name = cache.wrap("gh.repo_name", GH_TTL_MS, function(callback)
-  utils.run({ "gh", "repo", "view", "--json", "nameWithOwner", "-q", ".nameWithOwner" }, {}, function(result)
-    if result.code ~= 0 then
-      vim.notify(
-        "Failed to get repo name (gh repo view, exit " .. result.code .. "): " .. vim.trim(result.stderr or ""),
-        vim.log.levels.ERROR,
-        notify_opts
-      )
-      callback(nil)
-      return
-    end
-
-    callback(result.stdout:gsub("\n", ""))
-  end)
-end)
-
-local fetch_collaborators = cache.wrap("gh.collaborators", GH_TTL_MS, function(callback)
-  fetch_repo_name(function(repo)
-    if not repo then
-      callback(nil)
-      return
-    end
-
-    utils.run({ "gh", "api", "repos/" .. repo .. "/collaborators", "--jq", ".[].login" }, {}, function(collab_result)
-      if collab_result.code ~= 0 then
-        -- 403 = no push access; collaborators list unavailable, not an error
-        if (collab_result.stderr or ""):find("HTTP 403", 1, true) then
-          callback({})
-          return
-        end
-
+local gh_accounts = cache.resource({
+  name = "gh.accounts",
+  ttl = GH_TTL_MS,
+  fetch = function(callback)
+    utils.run({ "gh", "auth", "status" }, {}, function(result)
+      if result.code ~= 0 then
         vim.notify(
-          "Failed to get collaborators of "
-            .. repo
-            .. " (gh api, exit "
-            .. collab_result.code
-            .. "): "
-            .. vim.trim(collab_result.stderr or ""),
+          "Failed to get GitHub accounts: " .. (result.stderr or "unknown error"),
           vim.log.levels.ERROR,
           notify_opts
         )
+
         callback(nil)
         return
       end
 
-      local items = {}
+      local seen = {}
+      local accounts = {}
 
-      for line in collab_result.stdout:gmatch("[^\r\n]+") do
-        table.insert(items, { text = line })
+      for line in (result.stdout or ""):gmatch("[^\r\n]+") do
+        local account = line:match(" account (%S+) %(")
+
+        if account and not seen[account] then
+          seen[account] = true
+          table.insert(accounts, account)
+        end
       end
 
-      callback(items)
+      if #accounts == 0 then
+        vim.notify("No GitHub accounts found", vim.log.levels.WARN, notify_opts)
+        callback(nil)
+        return
+      end
+
+      callback(accounts)
     end)
-  end)
-end)
+  end,
+})
+
+local repo_name = cache.resource({
+  name = "gh.repo_name",
+  ttl = GH_TTL_MS,
+  repo = true,
+  account = true,
+  fetch = function(callback, root)
+    utils.run(
+      { "gh", "repo", "view", "--json", "nameWithOwner", "-q", ".nameWithOwner" },
+      { cwd = root },
+      function(result)
+        if result.code ~= 0 then
+          vim.notify(
+            "Failed to get repo name (gh repo view, exit " .. result.code .. "): " .. vim.trim(result.stderr or ""),
+            vim.log.levels.ERROR,
+            notify_opts
+          )
+          callback(nil)
+          return
+        end
+
+        callback(result.stdout:gsub("\n", ""))
+      end
+    )
+  end,
+})
+
+local collaborators = cache.resource({
+  name = "gh.collaborators",
+  ttl = GH_TTL_MS,
+  repo = true,
+  account = true,
+  fetch = function(callback, root)
+    repo_name.get(function(repo)
+      if not repo then
+        callback(nil)
+        return
+      end
+
+      utils.run({ "gh", "api", "repos/" .. repo .. "/collaborators", "--jq", ".[].login" }, {}, function(collab_result)
+        if collab_result.code ~= 0 then
+          -- 403 = no push access; collaborators list unavailable, not an error
+          if (collab_result.stderr or ""):find("HTTP 403", 1, true) then
+            callback({})
+            return
+          end
+
+          vim.notify(
+            "Failed to get collaborators of "
+              .. repo
+              .. " (gh api, exit "
+              .. collab_result.code
+              .. "): "
+              .. vim.trim(collab_result.stderr or ""),
+            vim.log.levels.ERROR,
+            notify_opts
+          )
+          callback(nil)
+          return
+        end
+
+        local items = {}
+
+        for line in collab_result.stdout:gmatch("[^\r\n]+") do
+          table.insert(items, { text = line })
+        end
+
+        callback(items)
+      end)
+    end, nil, root)
+  end,
+})
 
 local function prompt_body(default_lines, callback)
   local buf = vim.api.nvim_create_buf(false, true)
@@ -172,7 +192,7 @@ local function prompt_body(default_lines, callback)
 end
 
 local function select_reviewers(title, callback)
-  if not cache.is_cached("gh.collaborators") then
+  if not collaborators.is_cached() then
     vim.notify("Loading reviewers...", vim.log.levels.INFO, notify_opts)
   end
 
@@ -219,7 +239,7 @@ local function select_reviewers(title, callback)
     })
   end
 
-  fetch_collaborators(show_picker)
+  collaborators.get(show_picker)
 end
 
 local function branch_items(skip_key)
@@ -272,7 +292,7 @@ local function prompt_pr_form(defaults, callback)
         hint = "<Tab> to choose reviewers",
         compact = true,
         items = function(cb)
-          fetch_collaborators(function(collabs)
+          collaborators.get(function(collabs)
             cb(vim.tbl_map(function(c)
               return c.text
             end, collabs or {}))
@@ -312,42 +332,43 @@ local REVIEW_DECISION_ICONS = {
   REVIEW_REQUIRED = " ",
 }
 
-local function make_pr_fetcher(filter)
-  return function(callback)
-    local cmd = {
-      "gh",
-      "pr",
-      "list",
-      "--limit",
-      "50",
-      "--json",
-      "number,title,author,headRefName,baseRefName,isDraft,createdAt,updatedAt,reviewDecision,labels,url,body,additions,deletions,changedFiles,mergeable,mergeStateStatus,reviews,reviewRequests,comments",
-    }
+local function fetch_prs(callback, root, filter)
+  local cmd = {
+    "gh",
+    "pr",
+    "list",
+    "--limit",
+    "50",
+    "--json",
+    "number,title,author,headRefName,baseRefName,isDraft,createdAt,updatedAt,reviewDecision,labels,url,body,additions,deletions,changedFiles,mergeable,mergeStateStatus,reviews,reviewRequests,comments",
+  }
 
-    if filter.search and filter.search ~= "" then
-      vim.list_extend(cmd, { "--search", filter.search })
-    end
-
-    utils.system_async(cmd, notify_opts, "Failed to list PRs", function(out)
-      return utils.safe_json_decode(out, "Failed to parse PR list", notify_opts)
-    end)(callback)
+  if filter.search and filter.search ~= "" then
+    vim.list_extend(cmd, { "--search", filter.search })
   end
+
+  utils.system_async(cmd, notify_opts, "Failed to list PRs", function(out)
+    return utils.safe_json_decode(out, "Failed to parse PR list", notify_opts)
+  end, { cwd = root })(callback)
 end
 
-local function pr_cache_key(f)
-  return "gh.prs." .. (f.search ~= "" and f.search or "all")
-end
-
-local gh_pr_fetchers = cache.wrap_filters(PR_FILTERS, PR_TTL_MS, pr_cache_key, make_pr_fetcher)
+local prs = cache.resource({
+  name = "gh.prs",
+  ttl = PR_TTL_MS,
+  repo = true,
+  account = true,
+  key = function(filter)
+    return filter.search
+  end,
+  fetch = fetch_prs,
+})
 
 local function get_gh_prs(filter, callback)
-  local key = pr_cache_key(filter)
-
-  if not cache.is_cached(key) then
+  if not prs.is_cached(filter) then
     vim.notify("Loading PRs...", vim.log.levels.INFO, notify_opts)
   end
 
-  gh_pr_fetchers[key](callback)
+  prs.get(callback, filter)
 end
 
 local PR_STATE_HLS = {
@@ -520,10 +541,6 @@ local function format_pr_items(prs)
   return items
 end
 
-local pr_mutate_success = function()
-  cache.invalidate_pattern("gh.prs")
-end
-
 local PR_ACTIONS = {
   { text = "󰿄 Checkout", key = "checkout", hl = HL.ok },
   { text = "󰊯 Open browser", key = "browser", hl = HL.info },
@@ -580,7 +597,7 @@ local function handle_pr_action(action_key, pr)
       info_label = "Merging " .. label .. "...",
       success_label = "Merged: " .. label,
       failed_label = "Failed to merge: ",
-      on_success = pr_mutate_success,
+      on_success = prs.drop,
     })
   elseif action_key == "squash" then
     exec_async({ "gh", "pr", "merge", id, "--squash" }, {
@@ -588,14 +605,14 @@ local function handle_pr_action(action_key, pr)
       info_label = "Squash merging " .. label .. "...",
       success_label = "Squash merged: " .. label,
       failed_label = "Failed to squash merge: ",
-      on_success = pr_mutate_success,
+      on_success = prs.drop,
     })
   elseif action_key == "approve" then
     exec_async({ "gh", "pr", "review", id, "--approve" }, {
       notify = notify_opts,
       success_label = "Approved: " .. label,
       failed_label = "Failed to approve: ",
-      on_success = pr_mutate_success,
+      on_success = prs.drop,
     })
   elseif action_key == "comment" then
     prompt_body({}, function(body)
@@ -617,7 +634,7 @@ local function handle_pr_action(action_key, pr)
         notify = notify_opts,
         success_label = "Title updated: " .. label,
         failed_label = "Failed to update title: ",
-        on_success = pr_mutate_success,
+        on_success = prs.drop,
       })
     end)
   elseif action_key == "edit_body" then
@@ -627,7 +644,7 @@ local function handle_pr_action(action_key, pr)
         notify = notify_opts,
         success_label = "Body updated: " .. label,
         failed_label = "Failed to update body: ",
-        on_success = pr_mutate_success,
+        on_success = prs.drop,
       })
     end)
   elseif action_key == "edit_reviewers" then
@@ -639,7 +656,7 @@ local function handle_pr_action(action_key, pr)
         notify = notify_opts,
         success_label = "Reviewers updated: " .. label,
         failed_label = "Failed to update reviewers: ",
-        on_success = pr_mutate_success,
+        on_success = prs.drop,
       })
     end)
   elseif action_key == "close" then
@@ -648,21 +665,21 @@ local function handle_pr_action(action_key, pr)
       info_label = "Closing " .. label .. "...",
       success_label = "Closed: " .. label,
       failed_label = "Failed to close: ",
-      on_success = pr_mutate_success,
+      on_success = prs.drop,
     })
   elseif action_key == "to_draft" then
     exec_async({ "gh", "pr", "ready", id, "--undo" }, {
       notify = notify_opts,
       success_label = "Converted to draft: " .. label,
       failed_label = "Failed to convert to draft: ",
-      on_success = pr_mutate_success,
+      on_success = prs.drop,
     })
   elseif action_key == "ready" then
     exec_async({ "gh", "pr", "ready", id }, {
       notify = notify_opts,
       success_label = "Marked ready for review: " .. label,
       failed_label = "Failed to mark ready: ",
-      on_success = pr_mutate_success,
+      on_success = prs.drop,
     })
   elseif action_key == "request_changes" then
     prompt_body({}, function(body)
@@ -673,7 +690,7 @@ local function handle_pr_action(action_key, pr)
         notify = notify_opts,
         success_label = "Requested changes: " .. label,
         failed_label = "Failed to request changes: ",
-        on_success = pr_mutate_success,
+        on_success = prs.drop,
       })
     end)
   elseif action_key == "checks" then
@@ -687,7 +704,7 @@ local function handle_pr_action(action_key, pr)
         notify = notify_opts,
         success_label = "Label(s) added: " .. label,
         failed_label = "Failed to add label: ",
-        on_success = pr_mutate_success,
+        on_success = prs.drop,
       })
     end)
   elseif action_key == "reopen" then
@@ -695,7 +712,7 @@ local function handle_pr_action(action_key, pr)
       notify = notify_opts,
       success_label = "Reopened: " .. label,
       failed_label = "Failed to reopen: ",
-      on_success = pr_mutate_success,
+      on_success = prs.drop,
     })
   elseif action_key == "copy_url" then
     vim.fn.setreg("+", pr.url)
@@ -799,9 +816,7 @@ local function open_gh_pr()
           picker:close()
           vim.schedule(open_gh_pr)
         end,
-        refresh = make_refresh_action(function()
-          cache.invalidate_pattern("gh.prs")
-        end, function(cb)
+        refresh = make_refresh_action(prs.drop, function(cb)
           get_gh_prs(PR_FILTERS[pr_filter_idx], function(data)
             if not data then
               vim.notify("No PR data (fetch failed, <C-k> to retry)", vim.log.levels.WARN, notify_opts)
@@ -839,11 +854,11 @@ function M.gh_pr_picker()
 end
 
 function M.gh_switch_account()
-  if not cache.is_cached("gh.accounts") then
+  if not gh_accounts.is_cached() then
     vim.notify("Loading github accounts...", vim.log.levels.INFO, notify_opts)
   end
 
-  get_gh_accounts(function(accounts)
+  gh_accounts.get(function(accounts)
     if not accounts then
       vim.notify("No GitHub account data (fetch failed, retry in a minute)", vim.log.levels.WARN, notify_opts)
       return
@@ -940,7 +955,7 @@ function M._create_pr_flow()
         on_success = function()
           hide_creating()
           vim.cmd("stopinsert")
-          cache.evict_pattern("gh.prs")
+          prs.drop()
           vim.schedule(open_gh_pr)
         end,
         on_failure = function()
@@ -1008,9 +1023,9 @@ function M._create_pr_flow()
 end
 
 function M.warm_gh_cache()
-  get_gh_accounts(function() end)
+  gh_accounts.get(function() end)
   fetch_current_login(function() end)
-  fetch_collaborators(function() end)
+  collaborators.get(function() end)
 end
 
 return M

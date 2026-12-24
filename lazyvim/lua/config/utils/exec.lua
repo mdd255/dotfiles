@@ -27,9 +27,9 @@ function M.run(cmd, opts, callback)
   return proc
 end
 
-function M.system_async(cmd, notify_opts, err_msg, parse_fn)
+function M.system_async(cmd, notify_opts, err_msg, parse_fn, run_opts)
   return function(callback)
-    M.run(cmd, {}, function(result)
+    M.run(cmd, run_opts or {}, function(result)
       if result.code ~= 0 then
         local msg = err_msg
 

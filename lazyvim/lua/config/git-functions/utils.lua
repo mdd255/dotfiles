@@ -19,31 +19,41 @@ local notify_opts = { title = " Git" }
 local GH_TTL_MS = 5 * 60 * 60 * 1000
 local BRANCH_TTL_MS = 5 * 60 * 1000
 
-local fetch_current_login = cache.wrap("gh.current_login", GH_TTL_MS, function(callback)
-  utils.run({ "gh", "api", "user", "-q", ".login" }, {}, function(result)
-    -- nil on failure so the short negative TTL applies instead of caching "" for GH_TTL_MS
-    local login = result.code == 0 and (result.stdout or ""):gsub("%s+", "") or nil
-    callback(login)
-  end)
-end)
+local current_login = cache.resource({
+  name = "gh.current_login",
+  ttl = GH_TTL_MS,
+  account = true,
+  fetch = function(callback)
+    utils.run({ "gh", "api", "user", "-q", ".login" }, {}, function(result)
+      -- nil on failure so the short negative TTL applies instead of caching "" for GH_TTL_MS
+      local login = result.code == 0 and (result.stdout or ""):gsub("%s+", "") or nil
+      callback(login)
+    end)
+  end,
+})
 
-local fetch_current_branch_cached = cache.wrap("git.current_branch", BRANCH_TTL_MS, function(callback)
-  utils.run({ "git", "branch", "--show-current" }, {}, function(result)
-    callback(result.code == 0 and vim.trim(result.stdout or "") or "")
-  end)
-end)
+local fetch_current_login = current_login.get
+
+local current_branch = cache.resource({
+  name = "git.current_branch",
+  ttl = BRANCH_TTL_MS,
+  repo = true,
+  fetch = function(callback, root)
+    utils.run({ "git", "branch", "--show-current" }, { cwd = root }, function(result)
+      callback(result.code == 0 and vim.trim(result.stdout or "") or "")
+    end)
+  end,
+})
 
 local function fetch_current_branch(callback)
-  fetch_current_branch_cached(function(branch)
+  current_branch.get(function(branch)
     callback(branch or "")
   end)
 end
 
-local function invalidate_current_branch()
-  cache.invalidate("git.current_branch")
-end
+local invalidate_current_branch = current_branch.drop
 
-vim.api.nvim_create_autocmd({ "DirChanged", "FocusGained" }, {
+vim.api.nvim_create_autocmd("FocusGained", {
   group = vim.api.nvim_create_augroup("GitCurrentBranchCache", { clear = true }),
   callback = invalidate_current_branch,
 })
@@ -137,14 +147,6 @@ local function branch_picker(opts)
   end)
 end
 
--- Drop every cache keyed to the active gh account.
-local function on_gh_account_changed()
-  cache.invalidate({ "gh.current_login" })
-  cache.invalidate_pattern("gh.prs")
-  cache.invalidate_pattern("gh.collaborators")
-  cache.invalidate_pattern("gh.runs")
-end
-
 local function ensure_gh_account(callback)
   utils.run({ "git", "config", "user.name" }, { text = true }, function(git_result)
     if git_result.code ~= 0 then
@@ -192,7 +194,7 @@ local function ensure_gh_account(callback)
           local verified_user = vim.trim(verify_result.stdout or "")
 
           if verify_result.code == 0 and verified_user == git_user then
-            on_gh_account_changed()
+            cache.drop_account()
 
             Snacks.notify(
               string.format("gh: %s → %s", gh_user, git_user),

@@ -459,18 +459,6 @@ return {
       end,
     })
 
-    -- covers every session load path (project picker, dashboard, :lua require("persistence").load())
-    vim.api.nvim_create_autocmd("User", {
-      group = snacks_augroup,
-      pattern = "PersistenceLoadPost",
-      callback = function()
-        local cache = require("config.cache")
-        cache.invalidate_pattern("gh.prs")
-        cache.invalidate_pattern("gh.runs")
-        cache.invalidate_pattern("gh.collaborators")
-      end,
-    })
-
     vim.api.nvim_create_autocmd("FileType", {
       group = snacks_augroup,
       pattern = "claudecode",

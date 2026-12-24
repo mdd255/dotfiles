@@ -21,15 +21,6 @@ local RUN_FILTERS = {
 
 local run_filter_idx = 1
 
--- cache keys are scoped by cwd so switching repos never serves another repo's runs
-local function run_cache_key(f)
-  return "gh.runs." .. vim.fn.getcwd() .. "." .. (f.status or "recent")
-end
-
-local function workflows_cache_key()
-  return "gh.workflows." .. vim.fn.getcwd()
-end
-
 local CONCLUSION_HLS = {
   success = HL.ok,
   failure = HL.err,
@@ -50,45 +41,43 @@ local function safe_str(v)
   return tostring(v)
 end
 
-local function make_runs_fetcher(filter)
-  return function(callback)
-    local cmd = {
-      "gh",
-      "run",
-      "list",
-      "--limit",
-      "30",
-      "--json",
-      "databaseId,displayTitle,headBranch,status,conclusion,workflowName,event,createdAt,updatedAt,number,headSha,startedAt,url",
-    }
+local function fetch_runs(callback, root, filter)
+  local cmd = {
+    "gh",
+    "run",
+    "list",
+    "--limit",
+    "30",
+    "--json",
+    "databaseId,displayTitle,headBranch,status,conclusion,workflowName,event,createdAt,updatedAt,number,headSha,startedAt,url",
+  }
 
-    if filter.status then
-      vim.list_extend(cmd, { "--status", filter.status })
-    end
-
-    utils.system_async(cmd, notify_opts, "Failed to list runs", function(out)
-      return utils.safe_json_decode(out, "Failed to parse run list", notify_opts)
-    end)(callback)
+  if filter.status then
+    vim.list_extend(cmd, { "--status", filter.status })
   end
+
+  utils.system_async(cmd, notify_opts, "Failed to list runs", function(out)
+    return utils.safe_json_decode(out, "Failed to parse run list", notify_opts)
+  end, { cwd = root })(callback)
 end
 
--- created on demand: keys depend on cwd at call time
-local gh_runs_fetchers = {}
+local runs = cache.resource({
+  name = "gh.runs",
+  ttl = CACHE_TTL_MS,
+  repo = true,
+  account = true,
+  key = function(filter)
+    return filter.status or "recent"
+  end,
+  fetch = fetch_runs,
+})
 
 local function get_gh_runs(filter, callback)
-  local key = run_cache_key(filter)
-
-  if not cache.is_cached(key) then
+  if not runs.is_cached(filter) then
     vim.notify("Loading runs...", vim.log.levels.INFO, notify_opts)
   end
 
-  gh_runs_fetchers[key] = gh_runs_fetchers[key] or cache.wrap(key, CACHE_TTL_MS, make_runs_fetcher(filter))
-  gh_runs_fetchers[key](callback)
-end
-
--- only refetch the current repo's runs (fetchers run gh in the current cwd)
-local function invalidate_runs()
-  cache.invalidate_pattern("gh.runs." .. vim.fn.getcwd() .. ".")
+  runs.get(callback, filter)
 end
 
 local function notify_fetch_failed()
@@ -148,7 +137,7 @@ local function run_action(action_key, run)
       info_label = "Re-running " .. label .. "...",
       success_label = "Re-run triggered: " .. label,
       failed_label = "Failed to re-run: ",
-      on_success = invalidate_runs,
+      on_success = runs.drop,
     })
   elseif action_key == "rerun_failed" then
     exec_async({ "gh", "run", "rerun", "--failed", id }, {
@@ -156,7 +145,7 @@ local function run_action(action_key, run)
       info_label = "Re-running failed jobs for " .. label .. "...",
       success_label = "Re-run failed jobs triggered: " .. label,
       failed_label = "Failed to re-run failed jobs: ",
-      on_success = invalidate_runs,
+      on_success = runs.drop,
     })
   elseif action_key == "view_log" then
     term_cmd("gh run view " .. vim.fn.shellescape(id) .. " --log 2>&1 | less -R")
@@ -189,7 +178,7 @@ local function run_action(action_key, run)
         info_label = "Cancelling " .. label .. "...",
         success_label = "Cancelled: " .. label,
         failed_label = "Failed to cancel: ",
-        on_success = invalidate_runs,
+        on_success = runs.drop,
       })
     end)
   elseif action_key == "delete" then
@@ -199,7 +188,7 @@ local function run_action(action_key, run)
         info_label = "Deleting " .. label .. "...",
         success_label = "Deleted: " .. label,
         failed_label = "Failed to delete: ",
-        on_success = invalidate_runs,
+        on_success = runs.drop,
       })
     end)
   elseif action_key == "copy_url" then
@@ -272,7 +261,7 @@ local function open_actions_picker()
           picker:close()
           vim.schedule(open_actions_picker)
         end,
-        refresh = make_refresh_action(invalidate_runs, function(cb)
+        refresh = make_refresh_action(runs.drop, function(cb)
           get_gh_runs(f, cb)
         end, populate_items),
       },
@@ -309,30 +298,31 @@ function M.gh_actions_picker()
   require("config.git-functions.utils").ensure_gh_account(open_actions_picker)
 end
 
-local workflow_fetchers = {}
-
-local function get_workflows(callback)
-  local key = workflows_cache_key()
-
-  workflow_fetchers[key] = workflow_fetchers[key]
-    or cache.wrap(
-      key,
-      CACHE_TTL_MS,
-      utils.system_async({ "gh", "workflow", "list", "--json", "name,id,state" }, notify_opts, "Failed to list workflows", function(out)
+local workflows = cache.resource({
+  name = "gh.workflows",
+  ttl = CACHE_TTL_MS,
+  repo = true,
+  account = true,
+  fetch = function(callback, root)
+    utils.system_async(
+      { "gh", "workflow", "list", "--json", "name,id,state" },
+      notify_opts,
+      "Failed to list workflows",
+      function(out)
         local data = utils.safe_json_decode(out, "Failed to parse workflow list", notify_opts)
         return (data and #data > 0) and data or nil
-      end)
-    )
-
-  workflow_fetchers[key](callback)
-end
+      end,
+      { cwd = root }
+    )(callback)
+  end,
+})
 
 function M.gh_workflow_dispatch()
-  if not cache.is_cached(workflows_cache_key()) then
+  if not workflows.is_cached() then
     vim.notify("Loading workflows...", vim.log.levels.INFO, notify_opts)
   end
 
-  get_workflows(function(data)
+  workflows.get(function(data)
     if not data then
       vim.notify("No workflows found", vim.log.levels.WARN, notify_opts)
       return
@@ -356,7 +346,7 @@ function M.gh_workflow_dispatch()
         info_label = "Dispatching " .. item._name .. " on " .. branch .. "...",
         success_label = "Triggered " .. item._name .. " on " .. branch,
         failed_label = "Failed to dispatch workflow: ",
-        on_success = invalidate_runs,
+        on_success = runs.drop,
       })
     end, {
       title = "  Run workflow ",
