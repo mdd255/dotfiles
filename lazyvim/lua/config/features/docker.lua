@@ -1,14 +1,10 @@
 local utils = require("config.utils")
 local exec_async = utils.exec_async
 local term_cmd = utils.term_cmd
-local custom_layout = utils.custom_layout
-local picker_selection = utils.picker_selection
 local parse_json_lines = utils.parse_json_lines
 local HL = utils.HL
 local custom_input = utils.custom_input
-local make_refresh_action = utils.make_refresh_action
 local cache = require("config.cache")
-local snacks = require("snacks")
 local M = {}
 
 local notify_opts = { title = " Docker" }
@@ -63,11 +59,6 @@ local function once_after(n, on_done)
   end, function()
     finish(false)
   end
-end
-
-local function notify_fetch_failed()
-  -- failed fetches are negatively cached for 60s, so say so instead of silently returning
-  vim.notify("No data (fetch failed, retry in up to 60s)", vim.log.levels.WARN, notify_opts)
 end
 
 local CONTAINER_FILTERS = {
@@ -208,17 +199,17 @@ local function container_preview(c)
   }, "\n")
 end
 
-open_container_picker = function(filter_idx)
-  filter_idx = filter_idx or 1
-  local f = CONTAINER_FILTERS[filter_idx]
-  if not containers.is_cached(f) then
-    vim.notify("Loading containers...", vim.log.levels.INFO, notify_opts)
-  end
+open_container_picker = utils.cached_picker({
+  name = "containers",
+  notify = notify_opts,
+  resource = containers,
+  filters = CONTAINER_FILTERS,
+  title = "  Containers",
+  layout = { width = 0.8, preview = true, preview_ratio = 0.5 },
+  multi = true,
+  items = function(containers)
+    local items = {}
 
-  local items = {}
-
-  local function populate_items(containers)
-    items = {}
     for _, c in ipairs(containers) do
       c.Size = vim.split(c.Size or "", " ")[1] or ""
       c.Ports = format_container_ports(c.Ports)
@@ -237,88 +228,34 @@ open_container_picker = function(filter_idx)
         preview = { text = container_preview(c), ft = "yaml" },
       })
     end
-  end
 
-  containers.get(function(containers)
-    if not containers then
-      notify_fetch_failed()
-      return
-    end
+    return items
+  end,
+  format = function(item, _)
+    local state_hl = ({
+      running = "DiagnosticOk",
+      created = "DiagnosticInfo",
+      restarting = "DiagnosticWarn",
+      paused = "DiagnosticWarn",
+      exited = "Comment",
+      removing = "DiagnosticError",
+      dead = "DiagnosticError",
+    })[item.State] or "Comment"
 
-    populate_items(containers)
+    local name_col = string.format("%-28s", item.Names or item.ID)
+    local size_col = string.format("%-9s", item.Size or "")
+    local status_col = item.Status or ""
 
-    snacks.picker.pick({
-      finder = function()
-        return items
-      end,
-      format = function(item, _)
-        local state_hl = ({
-          running = "DiagnosticOk",
-          created = "DiagnosticInfo",
-          restarting = "DiagnosticWarn",
-          paused = "DiagnosticWarn",
-          exited = "Comment",
-          removing = "DiagnosticError",
-          dead = "DiagnosticError",
-        })[item.State] or "Comment"
-
-        local name_col = string.format("%-28s", item.Names or item.ID)
-        local size_col = string.format("%-9s", item.Size or "")
-        local status_col = item.Status or ""
-
-        return {
-          { name_col, state_hl },
-          { size_col, "Text" },
-          { status_col, "Text" },
-        }
-      end,
-      preview = "preview",
-      layout = custom_layout({
-        title = { { "  Containers · " .. f.name, "DiagnosticInfo" } },
-        width = 0.8,
-        preview_ratio = 0.5,
-        preview = true,
-      }),
-      multi = { "confirm" },
-      actions = {
-        cycle_filter = function(picker)
-          local next_idx = filter_idx % #CONTAINER_FILTERS + 1
-          picker:close()
-
-          vim.schedule(function()
-            open_container_picker(next_idx)
-          end)
-        end,
-        refresh = make_refresh_action(function()
-          containers.drop()
-        end, function(cb)
-          containers.get(cb, f)
-        end, populate_items),
-      },
-      win = {
-        input = {
-          keys = {
-            ["<Tab>"] = { "select_and_clear", mode = { "i", "n" } },
-            ["<C-o>"] = { "cycle_filter", mode = { "i", "n" }, desc = "Cycle filter" },
-            ["<C-k>"] = { "refresh", mode = { "i", "n" }, desc = "Refresh containers" },
-          },
-        },
-      },
-      confirm = function(picker)
-        local selected = picker_selection(picker)
-        picker:close()
-
-        if not selected or #selected == 0 then
-          return
-        end
-
-        vim.schedule(function()
-          utils.action_menu(CONTAINER_ACTIONS, selected, run_container_action, { height = 0.5 })
-        end)
-      end,
-    })
-  end)
-end
+    return {
+      { name_col, state_hl },
+      { size_col, "Text" },
+      { status_col, "Text" },
+    }
+  end,
+  on_confirm = function(selected)
+    utils.action_menu(CONTAINER_ACTIONS, selected, run_container_action, { height = 0.5 })
+  end,
+})
 
 M.docker_containers = open_container_picker
 
@@ -459,15 +396,15 @@ local function image_preview(img)
   }, "\n")
 end
 
-open_image_picker = function()
-  if not images.is_cached() then
-    vim.notify("Loading images...", vim.log.levels.INFO, notify_opts)
-  end
-
-  local items = {}
-
-  local function populate_items(images)
-    items = {}
+open_image_picker = utils.cached_picker({
+  name = "images",
+  notify = notify_opts,
+  resource = images,
+  title = "   Images",
+  layout = { width = 0.8, preview = true },
+  multi = true,
+  items = function(images)
+    local items = {}
 
     for _, img in ipairs(images) do
       img.Repository = img.Repository or "N/A"
@@ -485,63 +422,23 @@ open_image_picker = function()
         preview = { text = image_preview(img), ft = "yaml" },
       })
     end
-  end
 
-  images.get(function(images)
-    if not images then
-      notify_fetch_failed()
-      return
-    end
-
-    populate_items(images)
-
-    snacks.picker.pick({
-      finder = function()
-        return items
-      end,
-      format = function(item, _)
-        local name_col = string.format("%-25s", image_label(item))
-        local size_col = string.format("%-9s", item.Size or "")
-        local date_col = item.CreatedSince or ""
-        return {
-          { name_col, "Function" },
-          { size_col, "Text" },
-          { date_col, "Text" },
-        }
-      end,
-      preview = "preview",
-      layout = custom_layout({
-        title = { { "   Images", "DiagnosticInfo" } },
-        width = 0.8,
-        preview = true,
-      }),
-      multi = { "confirm" },
-      actions = {
-        refresh = make_refresh_action(images.drop, images.get, populate_items),
-      },
-      win = {
-        input = {
-          keys = {
-            ["<Tab>"] = { "select_and_clear", mode = { "i", "n" } },
-            ["<C-k>"] = { "refresh", mode = { "i", "n" }, desc = "Refresh images" },
-          },
-        },
-      },
-      confirm = function(picker)
-        local selected = picker_selection(picker)
-        picker:close()
-
-        if not selected or #selected == 0 then
-          return
-        end
-
-        vim.schedule(function()
-          utils.action_menu(IMAGE_ACTIONS, selected, run_image_action, { height = 0.5 })
-        end)
-      end,
-    })
-  end)
-end
+    return items
+  end,
+  format = function(item, _)
+    local name_col = string.format("%-25s", image_label(item))
+    local size_col = string.format("%-9s", item.Size or "")
+    local date_col = item.CreatedSince or ""
+    return {
+      { name_col, "Function" },
+      { size_col, "Text" },
+      { date_col, "Text" },
+    }
+  end,
+  on_confirm = function(selected)
+    utils.action_menu(IMAGE_ACTIONS, selected, run_image_action, { height = 0.5 })
+  end,
+})
 
 M.docker_images = open_image_picker
 

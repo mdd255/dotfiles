@@ -3,7 +3,6 @@ local utils = require("config.utils")
 local exec_async = utils.exec_async
 local custom_layout = utils.custom_layout
 local custom_input = utils.custom_input
-local make_refresh_action = utils.make_refresh_action
 local HL = utils.HL
 local cache = require("config.cache")
 local snacks = require("snacks")
@@ -312,8 +311,6 @@ local PR_FILTERS = {
   { name = "Review requested", search = "user-review-requested:@me" },
 }
 
-local pr_filter_idx = 1
-
 local PR_TTL_MS = 5 * 60 * 1000 -- 5m
 
 local MERGE_STATE_ICONS = {
@@ -362,14 +359,6 @@ local prs = cache.resource({
   end,
   fetch = fetch_prs,
 })
-
-local function get_gh_prs(filter, callback)
-  if not prs.is_cached(filter) then
-    vim.notify("Loading PRs...", vim.log.levels.INFO, notify_opts)
-  end
-
-  prs.get(callback, filter)
-end
 
 local PR_STATE_HLS = {
   CLEAN = HL.ok,
@@ -764,90 +753,40 @@ local function show_pr_actions(pr_item)
   end)
 end
 
-local function open_gh_pr()
-  local f = PR_FILTERS[pr_filter_idx]
+local open_gh_pr = utils.cached_picker({
+  name = "PRs",
+  notify = notify_opts,
+  resource = prs,
+  filters = PR_FILTERS,
+  title = "  PRs",
+  layout = { fullscreen = true, preview = true, preview_ratio = 0.5 },
+  items = format_pr_items,
+  format = function(item, _)
+    local pr = item._pr
 
-  get_gh_prs(f, function(prs)
-    if not prs then
-      vim.notify("No PR data (fetch failed, retry in a minute)", vim.log.levels.WARN, notify_opts)
-      return
+    local status_hl = PR_STATE_HLS[pr.mergeStateStatus or ""] or HL.muted
+
+    if pr.isDraft then
+      status_hl = HL.muted
     end
 
-    local items = format_pr_items(prs)
+    local review_hl = PR_REVIEW_HLS[pr.reviewDecision or ""] or HL.muted
 
-    snacks.picker.pick({
-      finder = function()
-        return items
-      end,
-      format = function(item, _)
-        local pr = item._pr
+    local draft_icon = pr.isDraft and " " or " "
+    local review_icon = REVIEW_DECISION_ICONS[pr.reviewDecision] or " "
+    local merge_icon = MERGE_STATE_ICONS[pr.mergeStateStatus] or "?"
 
-        local status_hl = PR_STATE_HLS[pr.mergeStateStatus or ""] or HL.muted
-
-        if pr.isDraft then
-          status_hl = HL.muted
-        end
-
-        local review_hl = PR_REVIEW_HLS[pr.reviewDecision or ""] or HL.muted
-
-        local draft_icon = pr.isDraft and " " or " "
-        local review_icon = REVIEW_DECISION_ICONS[pr.reviewDecision] or " "
-        local merge_icon = MERGE_STATE_ICONS[pr.mergeStateStatus] or "?"
-
-        return {
-          { draft_icon .. " ", status_hl },
-          { merge_icon .. " ", status_hl },
-          { string.format("%-5d ", pr.number), "DiagnosticInfo" },
-          { string.format("%-55s  ", pr.title:sub(1, 55)), "Normal" },
-          { review_icon .. " ", review_hl },
-          { " " .. pr.author.login:sub(1, 25), "Function" },
-        }
-      end,
-      preview = "preview",
-      layout = custom_layout({
-        title = { { "  PRs · " .. f.name, "DiagnosticInfo" } },
-        fullscreen = true,
-        preview = true,
-        preview_ratio = 0.5,
-      }),
-      actions = {
-        cycle_filter = function(picker)
-          pr_filter_idx = pr_filter_idx % #PR_FILTERS + 1
-          picker:close()
-          vim.schedule(open_gh_pr)
-        end,
-        refresh = make_refresh_action(prs.drop, function(cb)
-          get_gh_prs(PR_FILTERS[pr_filter_idx], function(data)
-            if not data then
-              vim.notify("No PR data (fetch failed, <C-k> to retry)", vim.log.levels.WARN, notify_opts)
-            end
-
-            cb(data)
-          end)
-        end, function(data)
-          items = format_pr_items(data)
-        end),
-      },
-      win = {
-        input = {
-          keys = {
-            ["<C-o>"] = { "cycle_filter", mode = { "i", "n" }, desc = "Cycle PR filter" },
-            ["<C-k>"] = { "refresh", mode = { "i", "n" }, desc = "Refresh PRs" },
-          },
-        },
-      },
-      confirm = function(picker, item)
-        picker:close()
-
-        if item then
-          vim.schedule(function()
-            show_pr_actions(item)
-          end)
-        end
-      end,
-    })
-  end)
-end
+    return {
+      { draft_icon .. " ", status_hl },
+      { merge_icon .. " ", status_hl },
+      { string.format("%-5d ", pr.number), "DiagnosticInfo" },
+      { string.format("%-55s  ", pr.title:sub(1, 55)), "Normal" },
+      { review_icon .. " ", review_hl },
+      { " " .. pr.author.login:sub(1, 25), "Function" },
+    }
+  end,
+  on_confirm = show_pr_actions,
+})
 
 function M.gh_pr_picker()
   shared.ensure_gh_account(open_gh_pr)

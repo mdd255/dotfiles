@@ -3,7 +3,7 @@
 --   input.lua:  highlight palette, floating input, confirm prompt
 --   editor.lua: cursor motions, macros, terminal
 --   keymap.lua: map/unmap helpers
---   picker.lua: menu picker, picker selection, refresh action
+--   picker.lua: menu picker, picker selection, cached resource picker
 --   exec.lua:   async process helpers, notify opts
 --   form.lua:   multi-field form UI
 local parts = { "layout", "input", "editor", "keymap", "picker", "exec", "form" }

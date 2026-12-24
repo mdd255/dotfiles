@@ -1,11 +1,8 @@
 local utils = require("config.utils")
 local exec_async = utils.exec_async
 local term_cmd = utils.term_cmd
-local custom_layout = utils.custom_layout
-local make_refresh_action = utils.make_refresh_action
 local HL = utils.HL
 local custom_input = utils.custom_input
-local snacks = require("snacks")
 local M = {}
 
 local cache = require("config.cache")
@@ -18,8 +15,6 @@ local RUN_FILTERS = {
   { name = "Running", status = "in_progress" },
   { name = "Failed", status = "failure" },
 }
-
-local run_filter_idx = 1
 
 local CONCLUSION_HLS = {
   success = HL.ok,
@@ -71,19 +66,6 @@ local runs = cache.resource({
   end,
   fetch = fetch_runs,
 })
-
-local function get_gh_runs(filter, callback)
-  if not runs.is_cached(filter) then
-    vim.notify("Loading runs...", vim.log.levels.INFO, notify_opts)
-  end
-
-  runs.get(callback, filter)
-end
-
-local function notify_fetch_failed()
-  -- failed fetches are negatively cached for 60s, so say so instead of silently returning
-  vim.notify("No data (fetch failed, retry in up to 60s)", vim.log.levels.WARN, notify_opts)
-end
 
 local function run_preview(run)
   local conclusion = run.conclusion
@@ -201,12 +183,16 @@ local function run_action(action_key, run)
   end
 end
 
-local function open_actions_picker()
-  local f = RUN_FILTERS[run_filter_idx]
-  local items = {}
+local open_actions_picker = utils.cached_picker({
+  name = "runs",
+  notify = notify_opts,
+  resource = runs,
+  filters = RUN_FILTERS,
+  title = "  Actions",
+  layout = { fullscreen = true, preview = true, preview_ratio = 0.4 },
+  items = function(runs)
+    local items = {}
 
-  local function populate_items(runs)
-    items = {}
     for _, run in ipairs(runs) do
       table.insert(items, {
         text = string.format(
@@ -219,82 +205,32 @@ local function open_actions_picker()
         preview = { text = run_preview(run), ft = "text" },
       })
     end
-  end
 
-  get_gh_runs(f, function(runs)
-    if not runs then
-      notify_fetch_failed()
-      return
-    end
-
-    populate_items(runs)
-
-    snacks.picker.pick({
-      finder = function()
-        return items
-      end,
-      format = function(item, _)
-        local run = item._run
-        local conclusion = run.conclusion
-        local hl = (conclusion and conclusion ~= "" and conclusion ~= vim.NIL)
-            and (CONCLUSION_HLS[conclusion] or HL.text)
-          or HL.info
-        local title_col = string.format("%-70s", safe_str(run.displayTitle):sub(1, 65))
-        local branch_col = string.format("%-27s", safe_str(run.headBranch):sub(1, 25))
-        local date_col = run.startedAt or ""
-        return {
-          { title_col, hl },
-          { branch_col, "Function" },
-          { date_col, "Comment" },
-        }
-      end,
-      preview = "preview",
-      layout = custom_layout({
-        title = { { "  Actions · " .. f.name, "DiagnosticInfo" } },
-        fullscreen = true,
-        preview = true,
-        preview_ratio = 0.4,
-      }),
-      actions = {
-        cycle_filter = function(picker)
-          run_filter_idx = run_filter_idx % #RUN_FILTERS + 1
-          picker:close()
-          vim.schedule(open_actions_picker)
-        end,
-        refresh = make_refresh_action(runs.drop, function(cb)
-          get_gh_runs(f, cb)
-        end, populate_items),
-      },
-      win = {
-        input = {
-          keys = {
-            ["<C-o>"] = {
-              "cycle_filter",
-              mode = { "i", "n" },
-              desc = "Cycle filter (Recent → Running → Failed)",
-            },
-            ["<C-k>"] = { "refresh", mode = { "i", "n" }, desc = "Refresh runs" },
-          },
-        },
-      },
-      confirm = function(picker, item)
-        picker:close()
-        if not item then
-          return
-        end
-        vim.schedule(function()
-          utils.action_menu(RUN_ACTIONS, item._run, run_action, {
-            title = "  Action ",
-            height = 0.55,
-          })
-        end)
-      end,
+    return items
+  end,
+  format = function(item, _)
+    local run = item._run
+    local conclusion = run.conclusion
+    local hl = (conclusion and conclusion ~= "" and conclusion ~= vim.NIL) and (CONCLUSION_HLS[conclusion] or HL.text)
+      or HL.info
+    local title_col = string.format("%-70s", safe_str(run.displayTitle):sub(1, 65))
+    local branch_col = string.format("%-27s", safe_str(run.headBranch):sub(1, 25))
+    local date_col = run.startedAt or ""
+    return {
+      { title_col, hl },
+      { branch_col, "Function" },
+      { date_col, "Comment" },
+    }
+  end,
+  on_confirm = function(item)
+    utils.action_menu(RUN_ACTIONS, item._run, run_action, {
+      title = "  Action ",
+      height = 0.55,
     })
-  end)
-end
+  end,
+})
 
 function M.gh_actions_picker()
-  run_filter_idx = 1
   require("config.git-functions.utils").ensure_gh_account(open_actions_picker)
 end
 
