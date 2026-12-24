@@ -10,7 +10,7 @@
   "exclusionRules": [
     {
       "pattern": ":https://zz0.heroesgame.com/",
-      "passKeys": "b e s"
+      "passKeys": "b e"
     }
   ],
   "keyLayout": 2,

@@ -1,12 +1,5 @@
 local M = {}
 
---- Notification opts shared by one feature module.
----@param title string
----@return { title: string }
-function M.notifier(title)
-  return { title = title }
-end
-
 --- vim.system with the callback already scheduled onto the main loop.
 ---@param cmd string[]
 ---@param opts? vim.SystemOpts

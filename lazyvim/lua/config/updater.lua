@@ -11,7 +11,8 @@ local stamp_file = state_dir .. "/auto-update.stamp"
 local lock_file = state_dir .. "/auto-update.lock"
 
 local function notify(msg, level)
-  vim.notify(msg, level or vim.log.levels.INFO, { title = "Update", timeout = 15000 })
+  -- not vim.notify: noice's merged notify view drops the per-message timeout
+  Snacks.notifier.notify(msg, level or vim.log.levels.INFO, { title = " Auto update", timeout = 10000 })
 end
 
 local function read_stamp()
@@ -89,7 +90,7 @@ local function update_mason(on_done)
           pkg:install({}, function(success)
             vim.schedule(function()
               if success then
-                table.insert(updated, string.format("%s %s -> %s", pkg.name, from, to))
+                table.insert(updated, pkg.name)
               else
                 table.insert(failed, pkg.name)
               end
@@ -107,10 +108,10 @@ end
 
 --- One summary block: count and one line per item, plus failures.
 local function section(label, updated, failed)
-  local lines = { label .. ": " .. (#updated > 0 and (#updated .. " updated") or "no updates") }
+  local lines = { string.format("- %s updated(%d):", label, #updated) }
 
   for _, item in ipairs(updated) do
-    table.insert(lines, "  " .. item)
+    table.insert(lines, "  + " .. item)
   end
 
   if #failed > 0 then
@@ -167,7 +168,7 @@ function M.update_all(opts)
 
   update_mason(function(updated, failed)
     has_failure = has_failure or #failed > 0
-    summary.mason = section("Mason", updated, failed)
+    summary.mason = section("LSP", updated, failed)
     finish()
   end)
 end

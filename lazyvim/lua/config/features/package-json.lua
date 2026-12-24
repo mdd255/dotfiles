@@ -7,7 +7,7 @@ local snacks = require("snacks")
 
 local M = {}
 
-local notify_opts = utils.notifier(" Package.json")
+local notify_opts = { title = " Package.json" }
 local HISTORY_FILE = vim.fn.stdpath("data") .. "/pkgjson_args_history.json"
 local MAX_HISTORY = 20
 
@@ -369,9 +369,7 @@ open_packages_picker = function()
   })
 end
 
-function M.pick_packages()
-  open_packages_picker()
-end
+M.pick_packages = open_packages_picker
 
 -- ── Scripts ─────────────────────────────────────────────────────────────────
 

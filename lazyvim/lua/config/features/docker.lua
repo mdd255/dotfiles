@@ -11,7 +11,7 @@ local cache = require("config.cache")
 local snacks = require("snacks")
 local M = {}
 
-local notify_opts = utils.notifier(" Docker")
+local notify_opts = { title = " Docker" }
 
 local function format_container_ports(str)
   str = str or "N/A"
@@ -321,9 +321,7 @@ open_container_picker = function(filter_idx)
   end)
 end
 
-function M.docker_containers()
-  open_container_picker()
-end
+M.docker_containers = open_container_picker
 
 -- ── Images ────────────────────────────────────────────────────────────────────
 
@@ -548,9 +546,7 @@ open_image_picker = function()
   end)
 end
 
-function M.docker_images()
-  open_image_picker()
-end
+M.docker_images = open_image_picker
 
 function M.docker_build()
   local default_tag = vim.fn.fnamemodify(vim.fn.getcwd(), ":t")

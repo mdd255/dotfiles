@@ -14,7 +14,7 @@ local function format_branch(item, current_branch)
   return { { item.text, is_main and "DiagnosticWarn" or "Function" } }
 end
 
-local notify_opts = utils.notifier(" Git")
+local notify_opts = { title = " Git" }
 
 local GH_TTL_MS = 5 * 60 * 60 * 1000
 local BRANCH_TTL_MS = 5 * 60 * 1000

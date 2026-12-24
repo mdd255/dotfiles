@@ -5,16 +5,12 @@ local HL = utils.HL
 local snacks = require("snacks")
 local M = {}
 
-local notify_opts = utils.notifier("󰼷 LSP")
+local notify_opts = { title = "󰼷 LSP" }
 
 local LSP_ACTIONS = {
   { text = " stop", key = "stop", hl = HL.warn },
   { text = "󰦛 restart", key = "restart", hl = HL.warn },
 }
-
-local function get_lsp_clients()
-  return vim.lsp.get_clients()
-end
 
 local function client_preview(client)
   return table.concat({
@@ -50,8 +46,8 @@ local function run_lsp_action(action_key, clients)
   end
 end
 
-local function open_lsp_picker()
-  local clients = get_lsp_clients()
+function M.lsp_clients()
+  local clients = vim.lsp.get_clients()
   local items = {}
 
   if #clients == 0 then
@@ -110,10 +106,6 @@ local function open_lsp_picker()
       end)
     end,
   })
-end
-
-function M.lsp_clients()
-  open_lsp_picker()
 end
 
 return M

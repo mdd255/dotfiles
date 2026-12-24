@@ -11,7 +11,7 @@ local M = {}
 local cache = require("config.cache")
 local CACHE_TTL_MS = 300000
 
-local notify_opts = utils.notifier(" GH Actions")
+local notify_opts = { title = " GH Actions" }
 
 local RUN_FILTERS = {
   { name = "Recent", status = nil },
@@ -134,10 +134,6 @@ local RUN_ACTIONS = {
   { text = " delete", key = "delete", hl = HL.err },
 }
 
-local function run_mutate_success()
-  invalidate_runs()
-end
-
 local function run_action(action_key, run)
   if not run then
     return
@@ -152,7 +148,7 @@ local function run_action(action_key, run)
       info_label = "Re-running " .. label .. "...",
       success_label = "Re-run triggered: " .. label,
       failed_label = "Failed to re-run: ",
-      on_success = run_mutate_success,
+      on_success = invalidate_runs,
     })
   elseif action_key == "rerun_failed" then
     exec_async({ "gh", "run", "rerun", "--failed", id }, {
@@ -160,7 +156,7 @@ local function run_action(action_key, run)
       info_label = "Re-running failed jobs for " .. label .. "...",
       success_label = "Re-run failed jobs triggered: " .. label,
       failed_label = "Failed to re-run failed jobs: ",
-      on_success = run_mutate_success,
+      on_success = invalidate_runs,
     })
   elseif action_key == "view_log" then
     term_cmd("gh run view " .. vim.fn.shellescape(id) .. " --log 2>&1 | less -R")
@@ -193,7 +189,7 @@ local function run_action(action_key, run)
         info_label = "Cancelling " .. label .. "...",
         success_label = "Cancelled: " .. label,
         failed_label = "Failed to cancel: ",
-        on_success = run_mutate_success,
+        on_success = invalidate_runs,
       })
     end)
   elseif action_key == "delete" then
@@ -203,7 +199,7 @@ local function run_action(action_key, run)
         info_label = "Deleting " .. label .. "...",
         success_label = "Deleted: " .. label,
         failed_label = "Failed to delete: ",
-        on_success = run_mutate_success,
+        on_success = invalidate_runs,
       })
     end)
   elseif action_key == "copy_url" then

@@ -143,7 +143,7 @@ return {
         },
         keymaps = {
           view = {
-            { "n", "<Leader>q", git.close_diffview, { desc = "DiffviewClose" } },
+            { "n", "<Leader>q", "<Cmd>DiffviewClose<CR>", { desc = "DiffviewClose" } },
             { "n", "-", actions.toggle_files, { desc = "Toggle file explorer" } },
             { "n", "S", stage_all, { desc = "Stage all" } },
             {
@@ -174,14 +174,14 @@ return {
           },
           file_panel = {
             { "n", "-", actions.toggle_files, { desc = "Toggle file explorer" } },
-            { "n", "<Leader>q", git.close_diffview, { desc = "DiffviewClose" } },
+            { "n", "<Leader>q", "<Cmd>DiffviewClose<CR>", { desc = "DiffviewClose" } },
             { "n", "<Esc>", actions.toggle_files, { desc = "Toggle file explorer" } },
             { "n", "S", stage_all, { desc = "Stage all" } },
             { "n", "s<Cr>", git.git_commit, { desc = "Git commit" } },
             { "n", "sA", git.git_commit_amend, { desc = "Git commit amend" } },
           },
           file_history_panel = {
-            { "n", "<Leader>q", git.close_diffview, { desc = "DiffviewClose" } },
+            { "n", "<Leader>q", "<Cmd>DiffviewClose<CR>", { desc = "DiffviewClose" } },
             { "n", "-", actions.toggle_files, { desc = "Toggle file explorer" } },
             { "n", "<Esc>", actions.toggle_files, { desc = "Toggle file explorer" } },
           },

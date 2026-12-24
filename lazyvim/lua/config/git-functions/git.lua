@@ -359,10 +359,6 @@ function M.git_pull()
   })
 end
 
-function M.close_diffview()
-  vim.cmd("DiffviewClose")
-end
-
 function M.git_push(force)
   fetch_current_branch(function(branch)
     local push_args = { "git", "push" }
@@ -391,7 +387,7 @@ function M.git_commit(amend)
     local function on_input(msg)
       if msg and msg ~= "" then
         vim.schedule(function()
-          M.close_diffview()
+          vim.cmd("DiffviewClose")
 
           local commit_args = { "git", "commit" }
 
