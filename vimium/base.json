@@ -7,7 +7,12 @@
     "platform": "linux",
     "chromium": 141
   },
-  "exclusionRules": [],
+  "exclusionRules": [
+    {
+      "pattern": ":https://zz0.heroesgame.com/",
+      "passKeys": "b e s"
+    }
+  ],
   "keyLayout": 2,
   "keyMappings": [
     "unmapAll",
@@ -73,12 +78,24 @@
     "map 0 zoomReset",
     "map m toggleMuteTab",
     "map d LinkHints.activateWithQueue",
-    "map c LinkHints.activateEdit characters=neio;arstdh",
+    "map <v-cedit> LinkHints.activateEdit characters=neio;arstdh",
     "map w LinkHints.activateHover",
     "map <c-b> addBookmark folder=Bookmarks",
     "#------------------------------------------ insert maps",
     "map <c-l:i> LinkHints.activate",
     "map <c-l> LinkHints.activate",
+    "#------------------------------------------ click at position",
+    "env hg host=\"https://zz0.heroesgame.com\"",
+
+    "map z runKey expect=\"hg:<v-zhg>\"",
+    "map <v-zhg> dispatchEvent match=canvas class=MouseEvent type=mousemove init={\"bubbles\":true} xy={\"x\":0.5,\"y\":0.5} $then=\"<v-zhgdown>\"",
+    "map <v-zhgdown> dispatchEvent match=canvas class=MouseEvent type=mousedown init={\"bubbles\":true} xy={\"x\":0.5,\"y\":0.5} $then=\"<v-zhgup>\"",
+    "map <v-zhgup> dispatchEvent match=canvas class=MouseEvent type=mouseup init={\"bubbles\":true} xy={\"x\":0.5,\"y\":0.5}",
+
+    "map c runKey expect=\"hg:<v-chg>\" keys=\"<v-cedit>\"",
+    "map <v-chg> dispatchEvent match=canvas class=MouseEvent type=mousemove init={\"bubbles\":true} xy={\"x\":0.975,\"y\":0.96} $then=\"<v-chgdown>\"",
+    "map <v-chgdown> dispatchEvent match=canvas class=MouseEvent type=mousedown init={\"bubbles\":true} xy={\"x\":0.975,\"y\":0.96} $then=\"<v-chgup>\"",
+    "map <v-chgup> dispatchEvent match=canvas class=MouseEvent type=mouseup init={\"bubbles\":true} xy={\"x\":0.975,\"y\":0.96}",
     "#------------------------------------------ workspace maps"
   ],
   "linkHintCharacters": "neioarstdhwfpluyzxcvb",

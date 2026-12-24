@@ -1,33 +1,6 @@
 local term = "kitty"
 local script = os.getenv("HOME") .. "/.config/dotfiles/omarchy/scripts"
 
--- Cursor position after a monitor switch: horizontal center, this far below the top edge.
-local CURSOR_TOP_OFFSET = 5
-
-local function warp_cursor_top_center(name)
-	local m = hl.get_monitor(name)
-
-	if m then
-		hl.dispatch(hl.dsp.cursor.move({
-			x = math.floor(m.x + m.width / m.scale / 2),
-			y = m.y + CURSOR_TOP_OFFSET,
-		}))
-	end
-end
-
--- Run a focus dispatcher, warping only if it crossed to another monitor.
-local function focus_and_warp(dispatcher)
-	return function()
-		local before = hl.get_active_monitor().name
-		hl.dispatch(dispatcher)
-		local after = hl.get_active_monitor().name
-
-		if after ~= before then
-			warp_cursor_top_center(after)
-		end
-	end
-end
-
 -- App bindings
 o.bind("ALT + RETURN", "Terminal", term)
 
@@ -39,16 +12,38 @@ o.bind("ALT + Q", "Kill active", hl.dsp.window.close())
 o.bind("ALT + O", "Cycle next", hl.dsp.layout("cyclenext"))
 o.bind("ALT + SHIFT + TAB", "Cycle previous", hl.dsp.layout("cycleprev"))
 
-o.bind("ALT + N", "Focus down", focus_and_warp(hl.dsp.focus({ direction = "d" })))
-o.bind("ALT + E", "Focus up", focus_and_warp(hl.dsp.focus({ direction = "u" })))
-o.bind("ALT + H", "Focus left", focus_and_warp(hl.dsp.focus({ direction = "l" })))
-o.bind("ALT + I", "Focus right", focus_and_warp(hl.dsp.focus({ direction = "r" })))
-o.rebind("CTRL + ALT + TAB", "Focus on next monitor", focus_and_warp(hl.dsp.focus({ monitor = "+1" })))
-o.rebind("CTRL + ALT + SHIFT + TAB", "Focus on previous monitor", focus_and_warp(hl.dsp.focus({ monitor = "-1" })))
+o.bind("ALT + N", "Focus down", hl.dsp.focus({ direction = "d" }))
+o.bind("ALT + E", "Focus up", hl.dsp.focus({ direction = "u" }))
+o.bind("ALT + H", "Focus left", hl.dsp.focus({ direction = "l" }))
+o.bind("ALT + I", "Focus right", hl.dsp.focus({ direction = "r" }))
+o.rebind("CTRL + ALT + TAB", "Focus on next monitor", hl.dsp.focus({ monitor = "+1" }))
+o.rebind("CTRL + ALT + SHIFT + TAB", "Focus on previous monitor", hl.dsp.focus({ monitor = "-1" }))
 o.bind("ALT + SHIFT + N", "Swap down", hl.dsp.window.swap({ direction = "d" }))
 o.bind("ALT + SHIFT + E", "Swap up", hl.dsp.window.swap({ direction = "u" }))
 o.bind("ALT + SHIFT + H", "Swap left", hl.dsp.window.swap({ direction = "l" }))
 o.bind("ALT + SHIFT + I", "Swap right", hl.dsp.window.swap({ direction = "r" }))
+
+-- Keyboard mouse (colemak right home row): N left, E down, I up, O right.
+local CURSOR_STEP = 20
+
+local function move_cursor(dx, dy)
+	return function()
+		local pos = hl.get_cursor_pos()
+
+		if pos then
+			hl.dispatch(hl.dsp.cursor.move({ x = pos.x + dx, y = pos.y + dy }))
+		end
+	end
+end
+
+local cursor_repeat = { repeating = true }
+
+o.bind("CTRL + ALT + H", "Cursor left", move_cursor(-CURSOR_STEP, 0), cursor_repeat)
+o.bind("CTRL + ALT + N", "Cursor down", move_cursor(0, CURSOR_STEP), cursor_repeat)
+o.bind("CTRL + ALT + E", "Cursor up", move_cursor(0, -CURSOR_STEP), cursor_repeat)
+o.bind("CTRL + ALT + I", "Cursor right", move_cursor(CURSOR_STEP, 0), cursor_repeat)
+o.rebind("CTRL + ALT + O", "Left click", "ydotool click 0xC0")
+o.bind("CTRL + ALT + SHIFT + O", "Right click", "ydotool click 0xC1")
 
 -- Workspace controls (colemak home row). Each key targets a fixed monitor and slot,
 -- and jumps to that monitor. Omarchy gives each monitor its own workspaces 1-10
@@ -64,7 +59,6 @@ local function focus_workspace(target)
 	return function()
 		hl.dispatch(hl.dsp.focus({ monitor = target.monitor }))
 		hl.dispatch(o.workspaces.focus(target.slot, target.monitor))
-		warp_cursor_top_center(target.monitor)
 	end
 end
 

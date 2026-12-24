@@ -41,6 +41,7 @@ hl.config({
 
 	cursor = {
 		invisible = false,
+		hide_on_key_press = false,
 	},
 })
 
