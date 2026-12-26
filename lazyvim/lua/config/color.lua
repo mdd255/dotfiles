@@ -12,6 +12,7 @@ local color = {
   green = "#89ca78",
   gray = "#606060",
   dark_gray = "#202020",
+  dark_blue = "#1f3a5f",
 }
 
 return color

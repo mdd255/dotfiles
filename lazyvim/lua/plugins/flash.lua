@@ -20,15 +20,16 @@ return {
       multi_window = true,
     },
   },
+  -- The word jumps are on W/B because w/b/l select, see config/select.lua. While text is
+  -- selected, c/d/y act on it at once instead of starting a picker. Returning a table also
+  -- keeps LazyVim's own flash keys out.
   keys = function()
     local motions = require("config.flash")
 
     local keys = {
-      { "w", motions.start_of_word, mode = "n", desc = "Flash to start of word" },
-      { "b", motions.end_of_word, mode = "n", desc = "Flash to end of word" },
-      { "l", motions.f_motion, mode = "n", desc = "Flash f-motion forward" },
+      { "W", motions.start_of_word, mode = "n", desc = "Flash to start of word" },
+      { "B", motions.end_of_word, mode = "n", desc = "Flash to end of word" },
     }
-
     local ops = { d = "delete", c = "change", y = "yank" }
     local objects = { n = { "i", "inside" }, e = { "a", "around" } }
 

@@ -47,6 +47,9 @@ t<key>                 # LSP commands (localleader is 't')
 │   │   ├── git-functions/     # Git + GitHub CLI operations (git.lua, gh.lua, utils.lua)
 │   │   ├── features/          # docker, gh-actions, lsp, package-json
 │   │   ├── flash.lua          # Flash motions/text-object actions (used by plugins/flash.lua)
+│   │   ├── select.lua         # Select-then-act motions and multiple cursors (see Features)
+│   │   ├── multicursor-match.lua   # z/Z/S on a Visual selection
+│   │   ├── multicursor-preview.lua # Typing preview at the other cursors
 │   │   ├── color.lua          # Color definitions
 │   │   ├── linux.lua          # Linux-specific setup
 │   │   ├── macos.lua          # macOS GUI setup
@@ -61,7 +64,7 @@ t<key>                 # LSP commands (localleader is 't')
 │       ├── colorscheme.lua    # OneDarkPro + custom colors
 │       ├── git.lua            # Git integration
 │       ├── editing.lua        # persistence, ts-comments, recorder
-│       ├── flash.lua          # Flash keys (logic in config/flash.lua)
+│       ├── flash.lua          # Flash spec, keys off (actions in config/flash.lua)
 │       ├── disable.lua        # LazyVim defaults turned off
 │       ├── which-key.lua      # Keymap hints
 │       └── ...                # 19+ plugin configs
@@ -91,6 +94,8 @@ t<key>                 # LSP commands (localleader is 't')
   - `utils.notifier(title)` for per-feature notify opts.
   - `utils.menu_picker`, `utils.action_menu(actions, ctx, handler, opts)` for pickers.
   - `utils.form` for multi-field forms.
+  - `utils.feed`, `utils.typed_count` for handing keys on.
+  - `utils.line_at`, `utils.matches`, `utils.before`, `utils.read_char` for buffer positions and typed characters.
 - **Lazy loading**: `config/features/package-json` loads on the first JS/TS/JSON buffer (see `autocmds.lua`).
 
 ---
@@ -123,6 +128,38 @@ t<key>                 # LSP commands (localleader is 't')
 - **Fuzzy finder**: Snacks picker for files, grep, symbols, diagnostics
 - **Jump history**: H/I keys for jump list navigation
 - **Window management**: Smart resize, split navigation
+
+### Select Then Act (`config/select.lua`)
+
+Helix-style: a motion highlights text, the next key acts on it. Neovim stays in Normal mode,
+and any other command drops the highlight and runs as usual.
+
+| Key | Action |
+|---|---|
+| `W` / `B` | Flash jump to a word start / end |
+| `w` / `b` | Select next / previous word. A count selects that many words |
+| `l` / `L` + char | Like Vim `t` / `T`: select forward / back up to the char, across lines |
+| `.` / `,` | After `l`/`L`: extend to the next match / shrink back |
+| `c` `y` `d` `p` | Change, yank, delete, replace the selection |
+| `k` / `a` | Insert before / after it |
+| `S` + bracket or quote | Wrap it |
+| `Tab` | Grow the selection to the surrounding syntax node |
+| `z` / `Z` | Add a cursor at the next match / all matches |
+| `;` `si` `fw` | Comment, substitute form, grep |
+| `Esc` | Drop the selection and extra cursors |
+
+With several cursors, `w`/`b`/`l`/`L` select in Visual mode at each of them. A macro cannot add
+cursors: `z` stops the macro with a warning.
+
+With several cursors, `k`/`a` insert before/after every selection, so `a(`-style text objects are
+unavailable in Visual mode until `Esc`.
+
+With several cursors, typing is previewed at each of them and applied on `Esc`
+(`config/multicursor-preview.lua`; `o`/`O` are not previewed).
+
+`z`, `Z` and `S` also work on a Visual selection (e.g. after `Tab`); on a linewise or multiline
+selection `z` keeps its Vim meaning (`zf`, `zz`). While text is selected,
+`dd`/`dw`-style commands need `Esc` first. Test: `nvim --headless -u NONE -l tests/select_spec.lua`.
 
 ### UI/UX
 - **OneDarkPro colorscheme** with custom color overrides
@@ -278,7 +315,7 @@ Or press `<Leader>l` inside Neovim.
 - Diffview, Lazygit integration, custom git functions
 
 **Editing**:
-- Flash (jump), grug-far (find/replace), mini.pairs
+- Select-then-act + multicursor.nvim, grug-far (find/replace), mini.pairs
 - nvim-ts-autotag, nvim-treesitter
 
 **Other**:

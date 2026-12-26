@@ -99,7 +99,7 @@ return {
           SpellCap = { underline = true },
           SpellRare = { underline = true },
           SpellLocal = { underline = true },
-          Visual = { bg = hi.blue, fg = hi.black },
+          Visual = { bg = color.dark_blue }, -- also w/b/l selections and multicursors
           CursorLineNr = { fg = hi.blue, bg = hi.black },
           CursorColumn = { bg = hi.dark_gray },
           IblWhitespace = { fg = hi.dark_gray },
@@ -152,6 +152,9 @@ return {
 
           -- cursor (mode-based colors via guicursor)
           nCursor = { bg = color.red },
+          -- the other cursors of multicursor.nvim, coloured like the real one
+          MultiCursorCursor = { bg = color.red, fg = color.black },
+          ConfigMcInsertCursor = { fg = color.green },
           iCursor = { bg = color.green },
           cCursor = { bg = color.orange },
           tCursor = { bg = color.green },

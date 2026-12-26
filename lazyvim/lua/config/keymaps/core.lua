@@ -79,12 +79,12 @@ map({
   -- vim edit register control
   { "p", "P", { modes = { "x" }, desc = "Paste without overwrite default register" } },
 
-  -- fold overwrite
-  { "zz", "za", { modes = { "n", "v" }, desc = "Toggle current fold" } },
-  { "zn", "zj", { modes = { "n", "v" }, desc = "Goto next fold" } },
-  { "ze", "zk", { modes = { "n", "v" }, desc = "Goto prev fold" } },
-  { "za", "zr", { modes = { "n", "v" }, desc = "Open all folds" } },
-  { "zo", "zm", { modes = { "n", "v" }, desc = "Close all folds" } },
+  -- fold overwrite (Normal only: Visual z adds cursors, see config/select.lua)
+  { "zz", "za", { modes = { "n" }, desc = "Toggle current fold" } },
+  { "zn", "zj", { modes = { "n" }, desc = "Goto next fold" } },
+  { "ze", "zk", { modes = { "n" }, desc = "Goto prev fold" } },
+  { "za", "zr", { modes = { "n" }, desc = "Open all folds" } },
+  { "zo", "zm", { modes = { "n" }, desc = "Close all folds" } },
 
   -- expand select
   -- built-in (nvim 0.12) treesitter node selection: `an` parent node, `in` child node
