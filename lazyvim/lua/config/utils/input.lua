@@ -12,6 +12,7 @@ M.HL = {
   text = "Text",
 }
 
+---Single-line prompt float. Cancel calls `opts.on_cancel` (if given), never `callback`.
 function M.float_input(prompt, opts, callback)
   local buf = vim.api.nvim_create_buf(false, true)
   local ui = vim.api.nvim_list_uis()[1] or { width = 120, height = 40 }
@@ -76,7 +77,11 @@ function M.float_input(prompt, opts, callback)
     end
 
     vim.schedule(function()
-      callback(value or "")
+      if value then
+        callback(value)
+      elseif opts.on_cancel then
+        opts.on_cancel()
+      end
     end)
   end
 
@@ -85,11 +90,11 @@ function M.float_input(prompt, opts, callback)
   end)
 
   vim.fn.prompt_setinterrupt(buf, function()
-    finish("")
+    finish(nil)
   end)
 
   vim.keymap.set({ "n", "i" }, "<Esc>", function()
-    finish("")
+    finish(nil)
   end, { buffer = buf, silent = true })
 
   vim.schedule(function()
@@ -106,11 +111,15 @@ function M.custom_input(prompt, opts, callback)
 end
 
 function M.confirm_dangerous(prompt, on_confirm)
-  M.float_input(prompt .. " Y confirm ", {}, function(input)
-    if input and input:lower() == "y" then
+  local function cancelled()
+    vim.notify("Action cancelled", vim.log.levels.INFO, { title = "Confirm" })
+  end
+
+  M.float_input(prompt .. " Y confirm ", { on_cancel = cancelled }, function(input)
+    if input:lower() == "y" then
       on_confirm()
     else
-      vim.notify("Action cancelled", vim.log.levels.INFO, { title = "Confirm" })
+      cancelled()
     end
   end)
 end

@@ -105,7 +105,7 @@ local CONTAINER_ACTIONS = {
       local on_success, on_failure = docker_logic.once_after(#containers, container_mutate_success)
 
       for _, c in ipairs(containers) do
-        custom_input("  Rename " .. c.Names .. ":", { default = c.Names }, function(new_name)
+        custom_input("  Rename " .. c.Names .. ":", { default = c.Names, on_cancel = on_failure }, function(new_name)
           if not new_name or new_name == "" or new_name == c.Names then
             on_failure()
             return
