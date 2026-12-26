@@ -3,6 +3,7 @@ local utils = require("config.utils")
 local exec_async = utils.exec_async
 local custom_layout = utils.custom_layout
 local custom_input = utils.custom_input
+local editor_input = utils.editor_input
 local HL = utils.HL
 local cache = require("config.cache")
 local pr_logic = require("config.logic.pr")
@@ -129,67 +130,6 @@ local collaborators = cache.resource({
     end, nil, root)
   end,
 })
-
-local function prompt_body(default_lines, callback)
-  local buf = vim.api.nvim_create_buf(false, true)
-  vim.bo[buf].bufhidden = "wipe"
-  vim.bo[buf].filetype = "markdown"
-
-  if default_lines and #default_lines > 0 then
-    vim.api.nvim_buf_set_lines(buf, 0, -1, false, default_lines)
-  end
-
-  local ui = vim.api.nvim_list_uis()[1] or { width = 120, height = 40 }
-  local width = math.floor(ui.width * 0.8)
-  local height = math.floor(ui.height * 0.7)
-
-  local win = vim.api.nvim_open_win(buf, true, {
-    relative = "editor",
-    width = width,
-    height = height,
-    row = math.floor((ui.height - height) / 2),
-    col = math.floor((ui.width - width) / 2),
-    style = "minimal",
-    border = "rounded",
-    title = "  PR Body — <C-CR> confirm ",
-    title_pos = "center",
-  })
-
-  vim.cmd("startinsert")
-
-  local done = false
-
-  local function finish(submit)
-    if done then
-      return
-    end
-
-    done = true
-
-    local body = ""
-
-    if submit then
-      local lines = vim.api.nvim_buf_get_lines(buf, 0, -1, false)
-      body = table.concat(lines, "\n")
-    end
-
-    if vim.api.nvim_win_is_valid(win) then
-      vim.api.nvim_win_close(win, true)
-    end
-
-    callback(body)
-  end
-
-  local map_opts = { buffer = buf, nowait = true, silent = true }
-
-  vim.keymap.set({ "n", "i" }, "<C-CR>", function()
-    finish(true)
-  end, map_opts)
-
-  vim.keymap.set("n", "q", function()
-    finish(false)
-  end, map_opts)
-end
 
 local function select_reviewers(title, callback)
   if not collaborators.is_cached() then
@@ -445,7 +385,7 @@ local PR_ACTIONS = {
     text = " Comment",
     hl = HL.ident,
     run = function(pr)
-      prompt_body({}, function(body)
+      editor_input("  PR Body — <C-CR> confirm ", {}, function(body)
         if body == "" then
           return
         end
@@ -476,7 +416,7 @@ local PR_ACTIONS = {
     hl = HL.ident,
     run = function(pr)
       local default_lines = vim.split(pr.body or "", "\n", { plain = true })
-      prompt_body(default_lines, function(body)
+      editor_input("  PR Body — <C-CR> confirm ", default_lines, function(body)
         mutate_pr({ "gh", "pr", "edit", pr.id, "--body", body }, {
           success_label = "Body updated: " .. pr.label,
           failed_label = "Failed to update body: ",
@@ -541,7 +481,7 @@ local PR_ACTIONS = {
     text = " Request changes",
     hl = HL.err,
     run = function(pr)
-      prompt_body({}, function(body)
+      editor_input("  PR Body — <C-CR> confirm ", {}, function(body)
         if body == "" then
           return
         end
