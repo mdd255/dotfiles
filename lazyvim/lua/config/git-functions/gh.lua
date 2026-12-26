@@ -522,19 +522,28 @@ local PR_ACTIONS = {
 local function show_pr_actions(pr_item)
   local pr = pr_item._pr
 
-  utils.run({ "gh", "pr", "view", tostring(pr.number), "--json", "reviewThreads" }, {}, function(result)
+  -- `gh pr view --json` has no review threads; only the GraphQL API does
+  local query = "query($owner: String!, $name: String!, $number: Int!) {"
+    .. " repository(owner: $owner, name: $name) { pullRequest(number: $number) {"
+    .. " reviewThreads(first: 100) { nodes { isResolved isOutdated } } } } }"
+
+  utils.run({
+    "gh",
+    "api",
+    "graphql",
+    "-f",
+    "query=" .. query,
+    "-F",
+    "owner={owner}",
+    "-F",
+    "name={repo}",
+    "-F",
+    "number=" .. pr.number,
+  }, {}, function(result)
     local unresolved = 0
 
     if result.code == 0 then
-      local ok, data = pcall(vim.json.decode, result.stdout or "{}")
-
-      if ok and data and data.reviewThreads then
-        for _, t in ipairs(data.reviewThreads) do
-          if not t.isResolved and not t.isOutdated then
-            unresolved = unresolved + 1
-          end
-        end
-      end
+      unresolved = pr_logic.unresolved_threads(result.stdout)
     end
 
     local merge_icon = pr_logic.MERGE_STATE_ICONS[pr.mergeStateStatus or ""] or "?"
