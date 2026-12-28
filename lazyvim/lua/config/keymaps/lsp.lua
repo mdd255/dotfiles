@@ -1,21 +1,7 @@
 ---@diagnostic disable: undefined-global
 local utils = require("config.utils")
 local map = utils.map
-local unmap = utils.unmap
 local lsp_functions = require("config.features.lsp")
-
--- Disable LazyVim default keymaps
-unmap({
-  { "<Leader>up" },
-  { "<Leader>uG" },
-  { "gO" },
-  { "gra" },
-  { "gri" },
-  { "grn" },
-  { "grr" },
-  { "grt" },
-  { "grx" },
-})
 
 -- LSP clients picker
 vim.keymap.set("n", "<Leader>k", lsp_functions.lsp_clients, { noremap = true, silent = true, desc = "LSP Clients" })

@@ -112,6 +112,10 @@ o.bind("SUPER + S", "Wifi picker", "omarchy-shell shell toggle omarchy.network")
 o.bind("SUPER + T", "Power picker", "omarchy-shell shell toggle omarchy.power")
 o.bind("SUPER + D", "Superwhisper", "omarchy-shell shell toggle superwhisper.panel")
 o.bind("SUPER + G", "Display picker", "omarchy-shell shell toggle omarchy.monitor")
+o.bind("SUPER + U", "Input picker", script .. "/inputs.js")
+
+-- A reload re-enables the laptop keyboard, so drop the marker inputs.js wrote.
+os.remove((os.getenv("XDG_RUNTIME_DIR") or "/tmp") .. "/inputs-keyboard-off")
 
 -- Misc
 o.bind("ALT + ESCAPE", "Application", "omarchy-menu toggle apps")

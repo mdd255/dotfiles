@@ -1,7 +1,6 @@
 ---@diagnostic disable: undefined-global
 local utils = require("config.utils")
 local map = utils.map
-local unmap = utils.unmap
 
 local function smart_resize(grow)
   local step = 3
@@ -91,14 +90,6 @@ map({
   { "<Tab>", "van", { modes = { "n" }, remap = true, desc = "Expand selection" } },
   { "<Tab>", "an", { modes = { "x" }, remap = true, desc = "Expand selection" } },
   { "<S-Tab>", "in", { modes = { "x" }, remap = true, desc = "Shrink selection" } },
-})
-
-unmap({
-  { "j" },
-  { "&" },
-  { "<C-f>" },
-  { "<C-b>" },
-  { "<C-l>" },
 })
 
 vim.cmd("nnoremap T :LualineRenameTab ")

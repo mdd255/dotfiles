@@ -5,6 +5,8 @@ return {
     defaults = {},
     plugins = {
       presets = false,
+      marks = true,
+      spelling = { enabled = false },
     },
     icons = {
       mappings = false,
@@ -12,6 +14,12 @@ return {
     },
     spec = {
       { mode = { "n" } },
+      { "g'", hidden = true },
+      { "g`", hidden = true },
+      { "z=", hidden = true },
+      -- groups LazyVim registers for the prefixes removed in keymaps/disable.lua
+      { "<leader>b", hidden = true },
+      { "<leader>w", hidden = true },
       { "t", group = " LSP" },
       { "S", group = " Grugfar" },
       { "z", group = " Fold" },

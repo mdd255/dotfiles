@@ -28,7 +28,7 @@ return {
 
     local keys = {
       { "W", motions.start_of_word, mode = "n", desc = "Flash to start of word" },
-      { "B", motions.end_of_word, mode = "n", desc = "Flash to end of word" },
+      { "F", motions.end_of_word, mode = "n", desc = "Flash to end of word" },
     }
     local ops = { d = "delete", c = "change", y = "yank" }
     local objects = { n = { "i", "inside" }, e = { "a", "around" } }
