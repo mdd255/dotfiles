@@ -3,8 +3,8 @@ return {
   event = "VeryLazy",
   config = function()
     require("multicursor-nvim").setup()
-    require("config.select").setup()
-    require("config.multicursor-match").setup()
-    require("config.multicursor-preview").setup()
+    require("config.features.preselect").setup()
+    require("config.features.preselect.match").setup()
+    require("config.features.preselect.preview").setup()
   end,
 }

@@ -78,7 +78,7 @@ map({
   -- vim edit register control
   { "p", "P", { modes = { "x" }, desc = "Paste without overwrite default register" } },
 
-  -- fold overwrite (Normal only: Visual z adds cursors, see config/select.lua)
+  -- fold overwrite (Normal only: Visual z adds cursors, see config/features/preselect)
   { "zz", "za", { modes = { "n" }, desc = "Toggle current fold" } },
   { "zn", "zj", { modes = { "n" }, desc = "Goto next fold" } },
   { "ze", "zk", { modes = { "n" }, desc = "Goto prev fold" } },

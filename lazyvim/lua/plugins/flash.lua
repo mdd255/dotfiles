@@ -20,7 +20,7 @@ return {
       multi_window = true,
     },
   },
-  -- The word jumps are on W/B because w/b/l select, see config/select.lua. While text is
+  -- The word jumps are on W/B because w/b/l select, see config/features/preselect. While text is
   -- selected, c/d/y act on it at once instead of starting a picker. Returning a table also
   -- keeps LazyVim's own flash keys out.
   keys = function()

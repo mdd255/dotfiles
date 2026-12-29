@@ -45,11 +45,8 @@ t<key>                 # LSP commands (localleader is 't')
 │   │   ├── lazy.lua           # Plugin manager setup
 │   │   ├── utils/             # Shared helpers (layout, input, editor, keymap, picker, exec, form)
 │   │   ├── git-functions/     # Git + GitHub CLI operations (git.lua, gh.lua, utils.lua)
-│   │   ├── features/          # docker, gh-actions, lsp, package-json
+│   │   ├── features/          # docker, gh-actions, lsp, package-json, hackerrank, preselect
 │   │   ├── flash.lua          # Flash motions/text-object actions (used by plugins/flash.lua)
-│   │   ├── select.lua         # Select-then-act motions and multiple cursors (see Features)
-│   │   ├── multicursor-match.lua   # z/Z/S on a Visual selection
-│   │   ├── multicursor-preview.lua # Typing preview at the other cursors
 │   │   ├── color.lua          # Color definitions
 │   │   ├── linux.lua          # Linux-specific setup
 │   │   ├── macos.lua          # macOS GUI setup
@@ -153,7 +150,7 @@ marker lines; keep both.
 - **Jump history**: H/I keys for jump list navigation
 - **Window management**: Smart resize, split navigation
 
-### Select Then Act (`config/select.lua`)
+### Select Then Act (`config/features/preselect/`)
 
 Helix-style: a motion highlights text, the next key acts on it. Neovim stays in Normal mode,
 and any other command drops the highlight and runs as usual.
@@ -179,7 +176,7 @@ With several cursors, `k`/`a` insert before/after every selection, so `a(`-style
 unavailable in Visual mode until `Esc`.
 
 With several cursors, typing is previewed at each of them and applied on `Esc`
-(`config/multicursor-preview.lua`; `o`/`O` are not previewed).
+(`config/features/preselect/preview.lua`; `o`/`O` are not previewed).
 
 `z`, `Z` and `S` also work on a Visual selection (e.g. after `Tab`); on a linewise or multiline
 selection `z` keeps its Vim meaning (`zf`, `zz`). While text is selected,
