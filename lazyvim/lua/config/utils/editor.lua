@@ -28,7 +28,8 @@ end
 function M.term_cmd(cmd)
   vim.cmd("tabnew")
   vim.cmd("LualineRenameTab " .. cmd)
-  vim.cmd("terminal " .. cmd)
+  -- not `:terminal`, which expands % and # in the command, quoted or not
+  vim.fn.jobstart(cmd, { term = true })
   vim.cmd("startinsert")
 end
 
