@@ -6,7 +6,8 @@
 --   picker.lua: menu picker, picker selection, cached resource picker
 --   exec.lua:   async process helpers, notify opts
 --   form.lua:   multi-field form UI
-local parts = { "layout", "input", "editor", "keymap", "picker", "exec", "form" }
+--   text.lua:   buffer positions, line matches, reading a typed character
+local parts = { "layout", "input", "editor", "keymap", "picker", "exec", "form", "text" }
 
 local M = {}
 

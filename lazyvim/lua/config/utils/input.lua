@@ -12,6 +12,7 @@ M.HL = {
   text = "Text",
 }
 
+---Single-line prompt float. Cancel calls `opts.on_cancel` (if given), never `callback`.
 function M.float_input(prompt, opts, callback)
   local buf = vim.api.nvim_create_buf(false, true)
   local ui = vim.api.nvim_list_uis()[1] or { width = 120, height = 40 }
@@ -76,7 +77,11 @@ function M.float_input(prompt, opts, callback)
     end
 
     vim.schedule(function()
-      callback(value or "")
+      if value then
+        callback(value)
+      elseif opts.on_cancel then
+        opts.on_cancel()
+      end
     end)
   end
 
@@ -85,11 +90,11 @@ function M.float_input(prompt, opts, callback)
   end)
 
   vim.fn.prompt_setinterrupt(buf, function()
-    finish("")
+    finish(nil)
   end)
 
   vim.keymap.set({ "n", "i" }, "<Esc>", function()
-    finish("")
+    finish(nil)
   end, { buffer = buf, silent = true })
 
   vim.schedule(function()
@@ -106,13 +111,84 @@ function M.custom_input(prompt, opts, callback)
 end
 
 function M.confirm_dangerous(prompt, on_confirm)
-  M.float_input(prompt .. " Y confirm ", {}, function(input)
-    if input and input:lower() == "y" then
+  local function cancelled()
+    vim.notify("Action cancelled", vim.log.levels.INFO, { title = "Confirm" })
+  end
+
+  M.float_input(prompt .. " Y confirm ", { on_cancel = cancelled }, function(input)
+    if input:lower() == "y" then
       on_confirm()
     else
-      vim.notify("Action cancelled", vim.log.levels.INFO, { title = "Confirm" })
+      cancelled()
     end
   end)
+end
+
+---Multi-line editor float. Cancel closes it without calling `callback`.
+---@param title string
+---@param default_lines string[]?
+---@param callback fun(text: string)
+function M.editor_input(title, default_lines, callback)
+  local buf = vim.api.nvim_create_buf(false, true)
+  vim.bo[buf].bufhidden = "wipe"
+  vim.bo[buf].filetype = "markdown"
+
+  if default_lines and #default_lines > 0 then
+    vim.api.nvim_buf_set_lines(buf, 0, -1, false, default_lines)
+  end
+
+  local ui = vim.api.nvim_list_uis()[1] or { width = 120, height = 40 }
+  local width = math.floor(ui.width * 0.8)
+  local height = math.floor(ui.height * 0.7)
+
+  local win = vim.api.nvim_open_win(buf, true, {
+    relative = "editor",
+    width = width,
+    height = height,
+    row = math.floor((ui.height - height) / 2),
+    col = math.floor((ui.width - width) / 2),
+    style = "minimal",
+    border = "rounded",
+    title = "  PR Body — <C-CR> confirm ",
+    title_pos = "center",
+  })
+
+  vim.cmd("startinsert")
+
+  local done = false
+
+  local function finish(submit)
+    if done then
+      return
+    end
+
+    done = true
+
+    local body
+
+    if submit then
+      local lines = vim.api.nvim_buf_get_lines(buf, 0, -1, false)
+      body = table.concat(lines, "\n")
+    end
+
+    if vim.api.nvim_win_is_valid(win) then
+      vim.api.nvim_win_close(win, true)
+    end
+
+    if body then
+      callback(body)
+    end
+  end
+
+  local map_opts = { buffer = buf, nowait = true, silent = true }
+
+  vim.keymap.set({ "n", "i" }, "<C-CR>", function()
+    finish(true)
+  end, map_opts)
+
+  vim.keymap.set("n", "q", function()
+    finish(false)
+  end, map_opts)
 end
 
 return M

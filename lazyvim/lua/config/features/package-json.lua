@@ -110,6 +110,12 @@ local function get_script_order(root)
   return get_history(root .. "|__script_order__")
 end
 
+local function record_run(root, script, args)
+  local h = load_history()
+  packages_logic.record_run(h, root, script, args)
+  save_history(h)
+end
+
 -- ── Output popup ────────────────────────────────────────────────────────────
 
 local _last_output = nil
@@ -405,6 +411,7 @@ function M.pick_scripts()
 
       add_to_history(root .. "|" .. d.script, d.args)
       add_to_script_order(root, d.script)
+      record_run(root, d.script, d.args)
 
       local label = packages_logic.run_label(d.script, d.args)
       run_with_output(root, packages_logic.run_cmd(pm, d.script, d.args), pm .. " run " .. d.script, label)
@@ -420,16 +427,14 @@ function M.rerun_last()
     return
   end
 
-  local order = get_script_order(root)
+  local script, args = packages_logic.last_run(load_history(), root)
 
-  if #order == 0 then
+  if not script then
     vim.notify("No script run yet", vim.log.levels.WARN, notify_opts)
     return
   end
 
-  local script = order[1]
   local pm = get_pkg_manager(root)
-  local args = get_history(root .. "|" .. script)[1] or ""
 
   local label = packages_logic.run_label(script, args)
   run_with_output(root, packages_logic.run_cmd(pm, script, args), pm .. " run " .. script, label)

@@ -117,17 +117,6 @@ end
 M.start_of_word = word_boundary([[\<\w]])
 M.end_of_word = word_boundary([[\w\>]])
 
-function M.f_motion()
-  flash().jump({
-    search = { max_length = 1 },
-    label = {
-      after = true,
-      before = false,
-      current = true,
-    },
-  })
-end
-
 --- Jump to a bracket/quote, then apply `op` + `text_obj` ("i"/"a") at the chosen target.
 function M.text_object(op, text_obj)
   return function()

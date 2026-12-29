@@ -68,4 +68,14 @@ function M.unmap(lhs, modes)
   end
 end
 
+-- "i" puts the keys ahead of whatever is waiting, such as the rest of a macro
+function M.feed(keys, mode)
+  vim.api.nvim_feedkeys(vim.keycode(keys), (mode or "n") .. "i", false)
+end
+
+-- the count typed before a key, to hand on to whatever the key runs
+function M.typed_count()
+  return vim.v.count > 0 and vim.v.count or ""
+end
+
 return M

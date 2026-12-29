@@ -1,7 +1,6 @@
 ---@diagnostic disable: undefined-global
 local utils = require("config.utils")
 local map = utils.map
-local unmap = utils.unmap
 
 local function smart_resize(grow)
   local step = 3
@@ -79,26 +78,18 @@ map({
   -- vim edit register control
   { "p", "P", { modes = { "x" }, desc = "Paste without overwrite default register" } },
 
-  -- fold overwrite
-  { "zz", "za", { modes = { "n", "v" }, desc = "Toggle current fold" } },
-  { "zn", "zj", { modes = { "n", "v" }, desc = "Goto next fold" } },
-  { "ze", "zk", { modes = { "n", "v" }, desc = "Goto prev fold" } },
-  { "za", "zr", { modes = { "n", "v" }, desc = "Open all folds" } },
-  { "zo", "zm", { modes = { "n", "v" }, desc = "Close all folds" } },
+  -- fold overwrite (Normal only: Visual z adds cursors, see config/select.lua)
+  { "zz", "za", { modes = { "n" }, desc = "Toggle current fold" } },
+  { "zn", "zj", { modes = { "n" }, desc = "Goto next fold" } },
+  { "ze", "zk", { modes = { "n" }, desc = "Goto prev fold" } },
+  { "za", "zr", { modes = { "n" }, desc = "Open all folds" } },
+  { "zo", "zm", { modes = { "n" }, desc = "Close all folds" } },
 
   -- expand select
   -- built-in (nvim 0.12) treesitter node selection: `an` parent node, `in` child node
   { "<Tab>", "van", { modes = { "n" }, remap = true, desc = "Expand selection" } },
   { "<Tab>", "an", { modes = { "x" }, remap = true, desc = "Expand selection" } },
   { "<S-Tab>", "in", { modes = { "x" }, remap = true, desc = "Shrink selection" } },
-})
-
-unmap({
-  { "j" },
-  { "&" },
-  { "<C-f>" },
-  { "<C-b>" },
-  { "<C-l>" },
 })
 
 vim.cmd("nnoremap T :LualineRenameTab ")

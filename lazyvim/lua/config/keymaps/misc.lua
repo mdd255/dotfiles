@@ -55,7 +55,7 @@ map({
     ";",
     function()
       local count = vim.v.count1
-      vim.cmd.normal({ args = { count .. "gcc" }, bang = false })
+      vim.cmd.normal({ args = { count .. "gc_" }, bang = false })
       vim.cmd.normal({ args = { count .. "j" }, bang = true })
     end,
     { desc = "Comment", remap = true },

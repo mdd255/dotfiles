@@ -3,6 +3,7 @@ local utils = require("config.utils")
 local exec_async = utils.exec_async
 local custom_layout = utils.custom_layout
 local custom_input = utils.custom_input
+local editor_input = utils.editor_input
 local HL = utils.HL
 local snacks = require("snacks")
 local shared = require("config.git-functions.utils")
@@ -357,12 +358,6 @@ end
 
 function M.git_commit(amend)
   fetch_current_branch(function(branch)
-    local default_msg = ""
-
-    if amend then
-      default_msg = vim.fn.system("git log -1 --pretty=%s"):gsub("\n$", "")
-    end
-
     local function on_input(msg)
       if msg and msg ~= "" then
         vim.schedule(function()
@@ -387,11 +382,18 @@ function M.git_commit(amend)
       end
     end
 
-    custom_input(
-      amend and "  Amend commit " or "  Commit to " .. branch .. " ",
-      { default = default_msg },
-      on_input
-    )
+    if amend then
+      -- the whole message, so that amending keeps the body
+      local message = vim.fn.systemlist("git log -1 --pretty=%B")
+
+      while message[#message] == "" do
+        table.remove(message)
+      end
+
+      editor_input("  Amend commit — <C-CR> confirm ", message, on_input)
+    else
+      custom_input("  Commit to " .. branch .. " ", {}, on_input)
+    end
   end)
 end
 

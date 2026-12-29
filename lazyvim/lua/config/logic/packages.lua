@@ -73,4 +73,25 @@ function M.push_history(list, entry, max)
   end
 end
 
+---Remember a whole run, empty args included.
+function M.record_run(history, root, script, args)
+  history[root .. "|__last_run__"] = { script, args }
+end
+
+---The last run's script and args, or nil when nothing was run.
+---History written before runs were recorded falls back to the script order.
+function M.last_run(history, root)
+  local run = history[root .. "|__last_run__"]
+
+  if run then
+    return run[1], run[2]
+  end
+
+  local script = (history[root .. "|__script_order__"] or {})[1]
+
+  if script then
+    return script, (history[root .. "|" .. script] or {})[1] or ""
+  end
+end
+
 return M

@@ -178,4 +178,21 @@ M.REVIEW_DECISION_ICONS = REVIEW_DECISION_ICONS
 M.count_approvals = count_approvals
 M.items = format_pr_items
 
+---Count the open, current review threads in a GraphQL `reviewThreads` response.
+---@param json string
+---@return integer
+function M.unresolved_threads(json)
+  local ok, data = pcall(vim.json.decode, json or "")
+  local nodes = ok and vim.tbl_get(data, "data", "repository", "pullRequest", "reviewThreads", "nodes")
+  local count = 0
+
+  for _, thread in ipairs(nodes or {}) do
+    if not thread.isResolved and not thread.isOutdated then
+      count = count + 1
+    end
+  end
+
+  return count
+end
+
 return M
