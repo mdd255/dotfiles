@@ -5,7 +5,7 @@ local flex_picker_size = utils.flex_picker_size
 local picker_selection = utils.picker_selection
 local snacks = require("snacks")
 
-local packages_logic = require("config.logic.packages")
+local packages_logic = require("config.features.package-json.utils")
 
 local M = {}
 
@@ -182,6 +182,21 @@ local function run_with_output(root, cmd, title, label)
   end)
 end
 
+local function require_root()
+  local root = find_pkg_root()
+
+  if not root then
+    vim.notify("No package.json found", vim.log.levels.WARN, notify_opts)
+  end
+
+  return root
+end
+
+local function run_script(root, pm, script, args)
+  local label = packages_logic.run_label(script, args)
+  run_with_output(root, packages_logic.run_cmd(pm, script, args), pm .. " run " .. script, label)
+end
+
 -- ── Packages ──────────────────────────────────────────────────────────────────
 
 local open_packages_picker
@@ -238,16 +253,18 @@ local function run_package_action(action_key, packages, root, pm)
       success_label = action_key .. " done: " .. table.concat(names, ", "),
       failed_label = "Failed to " .. action_key .. ": ",
       cwd = root,
-      on_success = open_packages_picker,
+      on_success = function()
+        open_packages_picker(root)
+      end,
     })
   end
 end
 
-open_packages_picker = function()
-  local root = find_pkg_root()
+---@param root string? project to show, default: the one of the current buffer
+open_packages_picker = function(root)
+  root = root or require_root()
 
   if not root then
-    vim.notify("No package.json found", vim.log.levels.WARN, notify_opts)
     return
   end
 
@@ -347,15 +364,16 @@ open_packages_picker = function()
   })
 end
 
-M.pick_packages = open_packages_picker
+function M.pick_packages()
+  open_packages_picker()
+end
 
 -- ── Scripts ─────────────────────────────────────────────────────────────────
 
 function M.pick_scripts()
-  local root = find_pkg_root()
+  local root = require_root()
 
   if not root then
-    vim.notify("No package.json found", vim.log.levels.WARN, notify_opts)
     return
   end
 
@@ -413,17 +431,15 @@ function M.pick_scripts()
       add_to_script_order(root, d.script)
       record_run(root, d.script, d.args)
 
-      local label = packages_logic.run_label(d.script, d.args)
-      run_with_output(root, packages_logic.run_cmd(pm, d.script, d.args), pm .. " run " .. d.script, label)
+      run_script(root, pm, d.script, d.args)
     end,
   })
 end
 
 function M.rerun_last()
-  local root = find_pkg_root()
+  local root = require_root()
 
   if not root then
-    vim.notify("No package.json found", vim.log.levels.WARN, notify_opts)
     return
   end
 
@@ -435,9 +451,7 @@ function M.rerun_last()
   end
 
   local pm = get_pkg_manager(root)
-
-  local label = packages_logic.run_label(script, args)
-  run_with_output(root, packages_logic.run_cmd(pm, script, args), pm .. " run " .. script, label)
+  run_script(root, pm, script, args)
 end
 
 function M.toggle_output()

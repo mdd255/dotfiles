@@ -3,7 +3,7 @@ return {
     "saghen/blink.cmp",
     dependencies = {
       "supermaven-inc/supermaven-nvim",
-      "zerochae/dbab.nvim",
+      "mdd255/dbab.nvim",
       {
         "Huijiro/blink-cmp-supermaven",
         config = function()

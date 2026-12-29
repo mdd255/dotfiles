@@ -15,14 +15,6 @@ t<key>                 # LSP commands (localleader is 't')
 
 ---
 
-## Documentation
-
-### For You
-- **[KEYMAPS.md](./KEYMAPS.md)** — Complete keymap reference (Colemak-optimized)
-- **[CHECKHEALTH.md](./CHECKHEALTH.md)** — System health status & warnings explained
-- **[SNIPPETS.md](./SNIPPETS.md)** — Custom snippet setup (JSON-based)
-- **[LINTING.md](./LINTING.md)** — Linting configuration & strategy
-
 ### Directory Structure
 
 ```
@@ -30,7 +22,6 @@ t<key>                 # LSP commands (localleader is 't')
 ├── init.lua                    # Entry point
 ├── lazy-lock.json             # Plugin lock file
 ├── lazyvim.json               # LazyVim config
-├── .luarc.json                # lua_ls settings (vim, Snacks globals)
 ├── lua/
 │   ├── config/                # Configuration modules
 │   │   ├── options.lua        # Global options
@@ -44,9 +35,8 @@ t<key>                 # LSP commands (localleader is 't')
 │   │   │   └── docker.lua     # Docker helpers
 │   │   ├── lazy.lua           # Plugin manager setup
 │   │   ├── utils/             # Shared helpers (layout, input, editor, keymap, picker, exec, form)
-│   │   ├── git-functions/     # Git + GitHub CLI operations (git.lua, gh.lua, utils.lua)
-│   │   ├── features/          # docker, gh-actions, lsp, package-json, hackerrank, preselect
-│   │   ├── flash.lua          # Flash motions/text-object actions (used by plugins/flash.lua)
+│   │   ├── features/          # docker, flash, git, lsp, package-json, hackerrank, preselect,
+│   │   │                      # scratchpad, substitute, updater
 │   │   ├── color.lua          # Color definitions
 │   │   ├── linux.lua          # Linux-specific setup
 │   │   ├── macos.lua          # macOS GUI setup
@@ -61,7 +51,7 @@ t<key>                 # LSP commands (localleader is 't')
 │       ├── colorscheme.lua    # OneDarkPro + custom colors
 │       ├── git.lua            # Git integration
 │       ├── editing.lua        # persistence, ts-comments, recorder
-│       ├── flash.lua          # Flash spec, keys off (actions in config/flash.lua)
+│       ├── flash.lua          # Flash spec, keys off (actions in config/features/flash)
 │       ├── disable.lua        # LazyVim defaults turned off
 │       ├── which-key.lua      # Keymap hints
 │       └── ...                # 19+ plugin configs
@@ -82,8 +72,8 @@ t<key>                 # LSP commands (localleader is 't')
 ## Architecture Notes
 
 - **Namespaced modules**: a folder with `init.lua` re-exports its parts, so callers keep a single
-  `require` (`config.utils`, `config.git-functions`). Name collisions assert at load.
-- **Specs stay declarative**: plugin files hold opts and keys; logic lives in `config/` (e.g. `config/flash.lua`).
+  `require` (`config.utils`, `config.features.git`). Name collisions assert at load.
+- **Specs stay declarative**: plugin files hold opts and keys; logic lives in `config/` (e.g. `config/features/flash`).
 - **Helpers to reuse** (`config.utils`):
   - `utils.map` / `utils.unmap` for keymaps (defaults: modes `n`+`x`, silent, noremap).
   - `utils.run(cmd, opts, cb)` for `vim.system` with a scheduled callback.
@@ -106,12 +96,12 @@ any language it offers.
 
 | Key | Action |
 |-----|--------|
-| `<leader>Hi` | Log in |
-| `<leader>Hl` | Problem list, easiest first, unsolved by default. In the picker: `<C-f>` status, difficulty and subdomain form, `<C-t>` track, `<C-l>` skill |
-| `<leader>Hr` | Run the sample tests |
-| `<leader>Hs` | Submit |
-| `<leader>HL` | Pick another language |
-| `<leader>Ha` | Account summary |
+| `<leader>ri` | Log in |
+| `<leader>rp` | Problem list, easiest first, unsolved by default. In the picker: `<C-f>` status, difficulty and subdomain form, `<C-t>` track, `<C-l>` skill |
+| `<leader>rr` | Run the sample tests |
+| `<leader>rs` | Submit |
+| `<leader>rl` | Pick another language |
+| `<leader>ra` | Account summary |
 
 To log in, copy the `_hrank_session` cookie value from your browser's DevTools
 (Application or Storage, then Cookies) and paste it at the prompt. It gives full
@@ -157,7 +147,7 @@ and any other command drops the highlight and runs as usual.
 
 | Key | Action |
 |---|---|
-| `W` / `B` | Flash jump to a word start / end |
+| `W` / `F` | Flash jump to a word start / end |
 | `w` / `b` | Select next / previous word. A count selects that many words |
 | `l` / `L` + char | Like Vim `t` / `T`: select forward / back up to the char, across lines |
 | `.` / `,` | After `l`/`L`: extend to the next match / shrink back |
@@ -256,7 +246,7 @@ color.black = "#000000"  -- Override default
 nvim -c "checkhealth" -c "qa"
 ```
 
-**Current status**: ✅ All LSPs ready, minor optional warnings (see CHECKHEALTH.md)
+**Current status**: ✅ All LSPs ready, minor optional warnings
 
 ### LSP Status
 
@@ -377,7 +367,7 @@ All navigation keymaps are Colemak-optimized across:
 4. **Reload config**: Changes hot-reload automatically (most files)
 5. **Clear highlights**: Press `<Esc>` to clear search highlighting
 6. **Rename tab**: Press `T` to rename current tab
-7. **Quick save**: Press `ss` to save without format
+7. **Quick save**: Press `sa` to save without format
 8. **Reload file**: Press `R` to reload from disk
 
 ---
@@ -429,9 +419,3 @@ mason-lspconfig-wrapper info   # Verify dependencies
 ---
 
 **Status**: PASS - Production-ready
-
-See individual docs for detailed info:
-- KEYMAPS.md - Full keymap reference
-- CHECKHEALTH.md - System health and dependencies
-- SNIPPETS.md - Snippet usage and customization
-- LINTING.md - Linting setup and options

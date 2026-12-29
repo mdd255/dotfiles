@@ -1,7 +1,8 @@
 -- Helix-style "select, then act". w/b/l/L highlight text while Neovim stays in
 -- Normal mode; c/y/d/p/z/S act on it, any other command drops it.
 local utils = require("config.utils")
-local map, feed, typed_count, before, line_at = utils.map, utils.feed, utils.typed_count, utils.before, utils.line_at
+local positions = require("config.features.preselect.text")
+local map, feed, typed_count, before, line_at = utils.map, utils.feed, utils.typed_count, positions.before, positions.line_at
 
 local M = {}
 
@@ -44,7 +45,7 @@ function M.text()
   end
 
   local from, to = selection.from, selection.to
-  return table.concat(vim.api.nvim_buf_get_text(0, from[1] - 1, from[2], to[1] - 1, utils.end_col(to), {}), "\n")
+  return table.concat(vim.api.nvim_buf_get_text(0, from[1] - 1, from[2], to[1] - 1, positions.end_col(to), {}), "\n")
 end
 
 -- turn the highlight into a real Visual selection
@@ -180,7 +181,7 @@ local function highlight(from, to, cursor, find)
   local buf = vim.api.nvim_get_current_buf()
   vim.api.nvim_buf_set_extmark(buf, ns, from[1] - 1, from[2], {
     end_row = to[1] - 1,
-    end_col = utils.end_col(to),
+    end_col = positions.end_col(to),
     hl_group = "Visual",
   })
 
@@ -252,7 +253,7 @@ local function find_word(pos, direction, selected)
   end
 
   for row in rows(pos[1], direction) do
-    for word in each(utils.matches(row, WORD), direction) do
+    for word in each(positions.matches(row, WORD), direction) do
       -- unselected, the word under the cursor counts unless the cursor ends it
       local under = precedes(pos, word[far], direction) or (direction == 1 and vim.deep_equal(pos, word.from))
 
@@ -318,10 +319,10 @@ local function targets_on(row, char, direction)
 
     if direction == 1 then
       if at > 1 then
-        table.insert(targets, { row, utils.last_char(line, at - 1) })
+        table.insert(targets, { row, positions.last_char(line, at - 1) })
       elseif row > 1 then
         local previous = line_at(row - 1)
-        table.insert(targets, { row - 1, utils.last_char(previous, #previous) })
+        table.insert(targets, { row - 1, positions.last_char(previous, #previous) })
       end
     elseif start <= #line then
       table.insert(targets, { row, start - 1 })
@@ -355,7 +356,7 @@ local function previous_char(pos)
     stop = #line_at(row)
   end
 
-  return { row, utils.last_char(line_at(row), stop) }
+  return { row, positions.last_char(line_at(row), stop) }
 end
 
 -- like t and T, the selection takes the character under the cursor going forward, not going back
@@ -375,7 +376,7 @@ local function find_motion(direction, key)
     end
 
     reading = true
-    local ok, char = pcall(utils.read_char)
+    local ok, char = pcall(positions.read_char)
     reading = false
 
     if not ok then

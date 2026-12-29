@@ -149,7 +149,7 @@ function M.editor_input(title, default_lines, callback)
     col = math.floor((ui.width - width) / 2),
     style = "minimal",
     border = "rounded",
-    title = "  PR Body — <C-CR> confirm ",
+    title = title,
     title_pos = "center",
   })
 

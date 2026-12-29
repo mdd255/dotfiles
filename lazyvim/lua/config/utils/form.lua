@@ -214,219 +214,14 @@ function M.form(opts)
     end
   end
 
-  -- own completion menu: a float whose first entry sits on the line below the cursor
-  local menu = { buf = nil, win = nil, items = {}, sel = 0, start = 1 }
-  local MENU_NS = vim.api.nvim_create_namespace("UtilsFormMenu")
-
-  local function menu_open()
-    return menu.win ~= nil and vim.api.nvim_win_is_valid(menu.win)
-  end
-
-  local function menu_close()
-    if menu_open() then
-      vim.api.nvim_win_close(menu.win, true)
-    end
-
-    menu.win = nil
-    menu.items = {}
-    menu.sel = 0
-  end
-
-  local function menu_hl(name, fallback)
-    return vim.fn.hlexists(name) == 1 and name or fallback
-  end
-
-  local MENU_ICON = "󰉿" -- blink "Text" kind icon
-
-  -- same layout as blink: " <icon>  label desc ", matched chars highlighted, long entries cut to one line
-  local function menu_fit(text, max)
-    if max <= 0 then
-      return ""
-    end
-
-    if vim.fn.strdisplaywidth(text) <= max then
-      return text
-    end
-
-    return vim.fn.strcharpart(text, 0, math.max(max - 1, 0)) .. "…"
-  end
-
-  local function menu_draw()
-    local lines, parts = {}, {}
-    local prefix = " " .. MENU_ICON .. "  "
-    local avail = menu.width - vim.fn.strdisplaywidth(prefix) - 1
-
-    vim.api.nvim_buf_clear_namespace(menu.buf, MENU_NS, 0, -1)
-
-    for i, it in ipairs(menu.items) do
-      local word = menu_fit(it.word, avail)
-      local desc = ""
-
-      if it.menu and it.menu ~= "" then
-        local room = avail - vim.fn.strdisplaywidth(word) - 1
-
-        if room >= 2 then
-          desc = menu_fit(it.menu, room)
-        end
-      end
-
-      parts[i] = { word = word, desc = desc }
-      lines[i] = prefix .. word .. (desc ~= "" and (" " .. desc) or "") .. " "
-    end
-
-    vim.api.nvim_buf_set_lines(menu.buf, 0, -1, false, lines)
-
-    local kind_hl = menu_hl("BlinkCmpKindText", menu_hl("BlinkCmpKind", "PmenuKind"))
-    local label_hl = menu_hl("BlinkCmpLabel", "Pmenu")
-    local match_hl = menu_hl("BlinkCmpLabelMatch", "Special")
-    local desc_hl = menu_hl("BlinkCmpLabelDescription", "PmenuExtra")
-
-    for i, it in ipairs(menu.items) do
-      local p = parts[i]
-
-      vim.api.nvim_buf_set_extmark(menu.buf, MENU_NS, i - 1, 1, { end_col = 1 + #MENU_ICON, hl_group = kind_hl })
-
-      vim.api.nvim_buf_set_extmark(
-        menu.buf,
-        MENU_NS,
-        i - 1,
-        #prefix,
-        { end_col = #prefix + #p.word, hl_group = label_hl }
-      )
-
-      if it.mstart and it.mstart <= #p.word then
-        vim.api.nvim_buf_set_extmark(menu.buf, MENU_NS, i - 1, #prefix + it.mstart - 1, {
-          end_col = #prefix + math.min(it.mend, #p.word),
-          hl_group = match_hl,
-          priority = 200,
-        })
-      end
-
-      if p.desc ~= "" then
-        vim.api.nvim_buf_set_extmark(
-          menu.buf,
-          MENU_NS,
-          i - 1,
-          #prefix + #p.word + 1,
-          { end_col = #lines[i] - 1, hl_group = desc_hl }
-        )
-      end
-    end
-
-    -- selected row: explicit line highlight (cursorline is not drawn in non-current windows)
-    vim.wo[menu.win].cursorline = false
-
-    if menu.sel > 0 then
-      vim.api.nvim_buf_set_extmark(
-        menu.buf,
-        MENU_NS,
-        menu.sel - 1,
-        0,
-        { line_hl_group = "UtilsFormMenuSel", priority = 100 }
-      )
-    end
-
-    vim.api.nvim_win_set_cursor(menu.win, { math.max(menu.sel, 1), 0 })
-  end
-
-  local function menu_show(row, line, start, matches, sel)
-    if #matches == 0 then
-      menu_close()
-      return
-    end
-
-    menu.items = matches
-    menu.start = start
-    menu.row = row
-    menu.sel = sel or 1 -- first entry preselected
-    menu.engaged = false -- first <Tab> selects entry 1 instead of moving to 2
-
-    local w = 15 -- blink min_width
-
-    for _, it in ipairs(matches) do
-      local ww = 1 + vim.fn.strdisplaywidth(MENU_ICON) + 2 + vim.fn.strdisplaywidth(it.word) + 1
-
-      if it.menu and it.menu ~= "" then
-        ww = ww + 1 + vim.fn.strdisplaywidth(it.menu)
-      end
-
-      w = math.max(w, ww)
-    end
-
-    w = math.min(w, 80, vim.o.columns - 4)
-    menu.width = w
-
-    local h = math.min(#matches, 10)
-    local wp = vim.fn.win_screenpos(win)
-    local sp = vim.fn.screenpos(win, row, 1)
-    local cursor_row = sp.row > 0 and sp.row or (wp[1] + (row - 1) * 2) -- 1-based screen row of cursor line
-    local label_off = 1 + vim.fn.strdisplaywidth(MENU_ICON) + 2
-    local text_col = (wp[2] - 1) + text_off + vim.fn.strdisplaywidth(line:sub(1, start - 1))
-    local col0 = text_col - label_off - 1 -- align label with the typed text (1 for the border)
-    local row0 = cursor_row -- 0-based row == the line below the cursor (top border sits there)
-
-    if row0 + h + 2 > vim.o.lines - 1 then
-      row0 = math.max(cursor_row - 1 - h - 2, 0)
-    end
-
-    col0 = math.max(math.min(col0, vim.o.columns - w - 2), 0)
-
-    if not (menu.buf and vim.api.nvim_buf_is_valid(menu.buf)) then
-      menu.buf = vim.api.nvim_create_buf(false, true)
-      vim.bo[menu.buf].bufhidden = "wipe"
-    end
-
-    local cfg = { relative = "editor", row = row0, col = col0, width = w, height = h }
-
-    if menu_open() then
-      vim.api.nvim_win_set_config(menu.win, cfg)
-    else
-      menu.win = vim.api.nvim_open_win(
-        menu.buf,
-        false,
-        vim.tbl_extend("force", cfg, { style = "minimal", border = "rounded", focusable = false, zindex = 200, noautocmd = true })
-      )
-
-      local m = menu_hl("BlinkCmpMenu", "Pmenu")
-      local ok, colors = pcall(require, "config.color")
-      local pmenu = vim.api.nvim_get_hl(0, { name = m, link = false })
-
-      -- blue rounded border, gray selected row
-      vim.api.nvim_set_hl(0, "UtilsFormMenuBorder", { fg = ok and colors.blue or nil, bg = pmenu.bg })
-      vim.api.nvim_set_hl(0, "UtilsFormMenuSel", { bg = ok and colors.dark_gray or nil })
-
-      vim.wo[menu.win].wrap = false
-      vim.wo[menu.win].winhighlight = string.format(
-        "Normal:%s,NormalFloat:%s,EndOfBuffer:%s,FloatBorder:UtilsFormMenuBorder,CursorLine:UtilsFormMenuSel,Search:None",
-        m,
-        m,
-        m
-      )
-    end
-
-    menu_draw()
-  end
+  local menu = require("config.utils.form_menu").new(win, text_off)
 
   local function menu_move(step)
-    if not menu_open() then
+    if not menu.is_open() then
       return
     end
 
-    local n = #menu.items
-
-    if menu.engaged or step < 0 then
-      menu.sel = menu.sel + step
-    end
-
-    menu.engaged = true
-
-    if menu.sel < 1 then
-      menu.sel = n -- prev from the top wraps to the bottom
-    elseif menu.sel > n then
-      menu.sel = 1 -- next from the bottom wraps to the top
-    end
-
-    menu_draw()
+    menu.step(step)
 
     -- auto insert: put the selected word in place of the typed token
     local row, col = unpack(vim.api.nvim_win_get_cursor(win))
@@ -476,7 +271,7 @@ function M.form(opts)
       local token = all and "" or current:lower()
 
       if not all and current == "" then
-        menu_close() -- typed menus need at least one character; <Tab> opens the full list
+        menu.close() -- typed menus need at least one character; <Tab> opens the full list
         return
       end
       local chosen = {}
@@ -502,7 +297,7 @@ function M.form(opts)
         end
       end
 
-      menu_show(row, line, start, matches, 1) -- first entry preselected
+      menu.show(row, line, start, matches, 1) -- first entry preselected
     end
 
     if type(f.items) == "function" then
@@ -515,7 +310,7 @@ function M.form(opts)
   local goto_row, field_cycle, submit
 
   goto_row = function(row)
-    menu_close()
+    menu.close()
 
     if not vim.api.nvim_win_is_valid(win) then
       return
@@ -530,7 +325,7 @@ function M.form(opts)
   end
 
   field_cycle = function(step)
-    menu_close()
+    menu.close()
     local row = vim.api.nvim_win_get_cursor(win)[1]
     local order = {}
 
@@ -592,7 +387,7 @@ function M.form(opts)
   })
 
   vim.api.nvim_create_autocmd("WinResized", { group = group, callback = vim.schedule_wrap(render) })
-  vim.api.nvim_create_autocmd("InsertLeave", { group = group, buffer = buf, callback = menu_close })
+  vim.api.nvim_create_autocmd("InsertLeave", { group = group, buffer = buf, callback = menu.close })
 
   -- keeps the cursor off the divider row; also drops a menu whose row the cursor left (arrows, mouse, ...)
   local last_row = opts.start_row or 1
@@ -610,8 +405,8 @@ function M.form(opts)
 
       last_row = r
 
-      if menu_open() and r ~= menu.row then
-        menu_close()
+      if menu.is_open() and r ~= menu.row then
+        menu.close()
       end
     end,
   })
@@ -620,7 +415,7 @@ function M.form(opts)
     group = group,
     buffer = buf,
     callback = function()
-      menu_close()
+      menu.close()
 
       if opts.on_close then
         opts.on_close()
@@ -631,7 +426,7 @@ function M.form(opts)
   })
 
   local function close()
-    menu_close()
+    menu.close()
     vim.cmd("stopinsert")
 
     if vim.api.nvim_win_is_valid(win) then
@@ -708,7 +503,7 @@ function M.form(opts)
 
   -- <Tab>/<S-Tab>: walk the completion menu (open it first when closed)
   vim.keymap.set("i", "<Tab>", function()
-    if menu_open() then
+    if menu.is_open() then
       menu_move(1)
     else
       show_completion(true)
@@ -723,14 +518,14 @@ function M.form(opts)
     local row = vim.api.nvim_win_get_cursor(win)[1]
     local f = fields[row]
 
-    if menu_open() and menu.sel > 0 then
+    if menu.is_open() and menu.sel > 0 then
       -- accept the highlighted entry, then continue
       local item = menu.items[menu.sel]
       local col = vim.api.nvim_win_get_cursor(win)[2]
       local line = vim.api.nvim_get_current_line()
       local new = line:sub(1, menu.start - 1) .. item.word
 
-      menu_close()
+      menu.close()
 
       if f and f.compact then
         new = new .. ","
@@ -751,7 +546,7 @@ function M.form(opts)
       return
     end
 
-    menu_close()
+    menu.close()
 
     if row < nf or (row == nf and has_body) then
       field_cycle(1)

@@ -205,7 +205,7 @@ vim.api.nvim_create_autocmd("SessionLoadPost", {
     end, 100)
 
     vim.defer_fn(function()
-      require("config.git-functions").warm_gh_cache()
+      require("config.features.git").warm_gh_cache()
     end, 10000)
   end,
 })
@@ -232,4 +232,4 @@ vim.api.nvim_create_autocmd("BufReadCmd", {
 })
 
 -- background lazy + mason update, at most once a day
-require("config.updater").schedule_daily()
+require("config.features.updater").schedule_daily()

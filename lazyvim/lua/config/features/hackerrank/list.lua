@@ -11,8 +11,6 @@ local state_path = vim.fn.stdpath("data") .. "/hackerrank/state.json"
 
 local DIFFICULTY_HL = { Easy = "DiagnosticOk", Medium = "DiagnosticWarn", Hard = "DiagnosticError" }
 
-local FILTER_NAMES = { "status", "skills", "difficulty", "subdomains" }
-
 local ALLOWED = {
   status = { "solved", "unsolved" },
   difficulty = { "easy", "medium", "hard" },
@@ -284,7 +282,7 @@ end
 local function title(track, filters, count)
   local parts = { track }
 
-  for _, name in ipairs(FILTER_NAMES) do
+  for _, name in ipairs(query.ORDER) do
     vim.list_extend(parts, filters[name] or {})
   end
 

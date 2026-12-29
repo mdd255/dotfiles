@@ -5,7 +5,7 @@ local parse_json_lines = utils.parse_json_lines
 local HL = utils.HL
 local custom_input = utils.custom_input
 local cache = require("config.cache")
-local docker_logic = require("config.logic.docker")
+local docker_logic = require("config.features.docker.utils")
 local M = {}
 
 local notify_opts = { title = " Docker" }

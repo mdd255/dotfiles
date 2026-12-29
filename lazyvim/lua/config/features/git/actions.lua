@@ -262,7 +262,7 @@ local open_actions_picker = utils.cached_picker({
 })
 
 function M.gh_actions_picker()
-  require("config.git-functions.utils").ensure_gh_account(open_actions_picker)
+  require("config.features.git.account").ensure_gh_account(open_actions_picker)
 end
 
 local workflows = cache.resource({
@@ -306,7 +306,13 @@ function M.gh_workflow_dispatch()
     end
 
     utils.menu_picker(items, function(item)
-      local branch = vim.b.gitsigns_head or vim.trim(vim.fn.system("git branch --show-current"))
+      -- ask the cwd repo, which `gh` runs in: the current buffer may belong to another one
+      local branch = vim.trim(vim.fn.system("git branch --show-current"))
+
+      if branch == "" then
+        vim.notify("No branch checked out (detached HEAD)", vim.log.levels.WARN, notify_opts)
+        return
+      end
 
       exec_async({ "gh", "workflow", "run", item._id, "--ref", branch }, {
         notify = notify_opts,

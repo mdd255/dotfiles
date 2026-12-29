@@ -6,7 +6,7 @@ local custom_input = utils.custom_input
 local editor_input = utils.editor_input
 local HL = utils.HL
 local snacks = require("snacks")
-local shared = require("config.git-functions.utils")
+local shared = require("config.features.git.utils")
 local notify_opts = shared.notify_opts
 local fetch_current_branch = shared.fetch_current_branch
 local invalidate_current_branch = shared.invalidate_current_branch
@@ -125,6 +125,7 @@ function M.git_delete_branch()
     title = "  Delete branch ",
     title_hl = "DiagnosticError",
     exclude_current = true,
+    local_only = true, -- `git branch -d` cannot delete a remote-only branch
     format = function(item, _)
       local parts = vim.split(item.text, "/")
       if #parts > 1 then

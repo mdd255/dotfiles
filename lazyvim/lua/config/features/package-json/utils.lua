@@ -4,7 +4,9 @@ function M.run_cmd(pm, script, args)
   if args ~= "" then
     local s = vim.fn.shellescape(script)
     local base = pm == "npm" and ("npm run " .. s) or pm == "yarn" and ("yarn " .. s) or ("pnpm run " .. s)
-    return { "sh", "-c", base .. " -- " .. args }
+    -- pnpm hands a literal "--" on to the script, npm needs it
+    local separator = pm == "pnpm" and " " or " -- "
+    return { "sh", "-c", base .. separator .. args }
   end
 
   return pm == "npm" and { "npm", "run", script } or pm == "yarn" and { "yarn", script } or { "pnpm", "run", script }

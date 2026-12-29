@@ -8,7 +8,7 @@ return {
   "mdd255/dbab.nvim",
   lazy = true,
   keys = {
-    { "<Leader>d", DB, { desc = "Open DB" } },
+    { "<Leader>d", DB, desc = "Open DB" },
   },
   config = function()
     require("dbab").setup({

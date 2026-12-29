@@ -1,5 +1,6 @@
 -- Visual mode actions on a selection: add a cursor at other matches, and wrap.
 local utils = require("config.utils")
+local positions = require("config.features.preselect.text")
 
 local M = {}
 
@@ -14,7 +15,7 @@ local function occurrences(needle, whole)
   local found = {}
 
   for row = 1, vim.api.nvim_buf_line_count(0) do
-    vim.list_extend(found, utils.matches(row, pattern))
+    vim.list_extend(found, positions.matches(row, pattern))
   end
 
   return found
@@ -42,7 +43,7 @@ local function match_cursors(count)
       return
     end
 
-    local needle, line = lines[1], utils.line_at(from[1])
+    local needle, line = lines[1], positions.line_at(from[1])
 
     local whole = vim.fn.match(needle, [[^\k\+$]]) == 0
       and vim.fn.match(line:sub(1, from[2] - 1), [[\k$]]) < 0
@@ -60,7 +61,7 @@ local function match_cursors(count)
 
     for _, match in ipairs(occurrences(needle, whole)) do
       if not taken[match.from[1] .. ":" .. match.from[2]] then
-        table.insert(utils.before(from_mc(from), match.from) and later or earlier, match)
+        table.insert(positions.before(from_mc(from), match.from) and later or earlier, match)
       end
     end
 
@@ -132,7 +133,7 @@ local PAIRS =
 
 -- returns keys rather than editing, so multicursor can replay them per cursor
 local function wrap()
-  local char = utils.read_char()
+  local char = positions.read_char()
 
   if not char then
     return ""

@@ -3,6 +3,17 @@ local utils = require("config.utils")
 local map = utils.map
 local term_cmd = utils.term_cmd
 
+local function copy_path(modifier)
+  local filename = vim.fn.expand(modifier)
+
+  if filename ~= nil and filename ~= "" then
+    vim.fn.setreg("+", filename)
+    vim.notify("Copied: " .. filename .. " to clipboard")
+  else
+    vim.notify("Cannot get path")
+  end
+end
+
 -- Core navigation and editing keymaps
 map({
   -- File operations
@@ -15,13 +26,7 @@ map({
   {
     "sy",
     function()
-      local filename = vim.fn.expand("%:t")
-      if filename ~= nil and filename ~= "" then
-        vim.fn.setreg("+", filename)
-        vim.notify("Copied: " .. filename .. " to clipboard")
-      else
-        vim.notify("Cannot get path")
-      end
+      copy_path("%:t")
     end,
     { desc = "Copy filename to clipboard" },
   },
@@ -29,13 +34,7 @@ map({
   {
     "sY",
     function()
-      local filename = vim.fn.expand("%:.")
-      if filename ~= nil and filename ~= "" then
-        vim.fn.setreg("+", filename)
-        vim.notify("Copied: " .. filename .. " to clipboard")
-      else
-        vim.notify("Cannot get path")
-      end
+      copy_path("%:.")
     end,
     { desc = "Copy file path to clipboard" },
   },
