@@ -115,7 +115,9 @@ To log in, copy the `_hrank_session` cookie value from your browser's DevTools
 access to the account and is kept in `~/.local/share/nvim/hackerrank/session`.
 
 Solutions are saved as `~/hackerrank/<track>/<problem>/solution.<ext>` and are
-never overwritten. The whole file is sent, without the `hr:begin` and `hr:end`
+never overwritten. Change the directory or the default language with
+`require("config.features.hackerrank").setup({ root = "~/code/hr", lang = "go" })`.
+The whole file is sent, without the `hr:begin` and `hr:end`
 marker lines; keep both.
 
 ### Language Support

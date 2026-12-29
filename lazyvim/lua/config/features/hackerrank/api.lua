@@ -14,8 +14,13 @@ M.MESSAGES = {
 
 ---@return string? cookie, string? err
 function M.clean_cookie(raw)
-  local cookie = vim.trim(raw or ""):gsub("^[Cc]ookie:%s*", "")
-  cookie = vim.trim((cookie:gsub([[^["'](.*)["']$]], "%1")))
+  local function unquote(text)
+    return vim.trim((text:gsub([[^["'](.*)["']$]], "%1")))
+  end
+
+  -- the quotes may wrap the header name too
+  local cookie = unquote(vim.trim(raw or ""))
+  cookie = unquote((cookie:gsub("^[Cc][Oo][Oo][Kk][Ii][Ee]:%s*", "")))
 
   if cookie == "" or cookie:find('[\r\n"\\]') then
     return nil, "That is not a session cookie"

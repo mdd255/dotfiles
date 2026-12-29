@@ -167,11 +167,11 @@ local function pick_track(state)
   end)
 end
 
-local function title(state, shown, total)
-  local parts = { state.track }
+local function title(track, filters, shown, total)
+  local parts = { track }
 
   for _, filter in ipairs(FILTERS) do
-    vim.list_extend(parts, state.filters[filter.name] or {})
+    vim.list_extend(parts, filters[filter.name] or {})
   end
 
   return ("%s · %d/%d"):format(table.concat(parts, " · "), shown, total)
@@ -186,7 +186,7 @@ local function format(item)
   }
 end
 
-local function show(state, items, total)
+local function show(state, filters, items, total)
   local loading = false
   local keys = {
     ["<C-t>"] = { "track", mode = { "i", "n" }, desc = "Track" },
@@ -205,7 +205,7 @@ local function show(state, items, total)
       end
 
       loading = true
-      fetch(state.track, state.filters, #items, PAGE, function(models, new_total)
+      fetch(state.track, filters, #items, PAGE, function(models, new_total)
         loading, total = false, new_total
         vim.list_extend(items, M.items(models, state.track))
         picker:refresh()
@@ -228,8 +228,10 @@ local function show(state, items, total)
       return items
     end,
     format = format,
+    -- the filter keys live in the picker, so it has to stay open with nothing in it
+    show_empty = true,
     layout = require("config.utils.layout").custom_layout({
-      title = title(state, #items, total),
+      title = title(state.track, filters, #items, total),
       width = 0.6,
       height = 0.6,
     }),
@@ -251,13 +253,25 @@ function M.open()
   local state = M.load_state(state_path)
   local filters = vim.deepcopy(state.filters)
 
-  -- without a session the site answers a status filter with nothing
-  if not api.has_session() then
-    filters.status = nil
+  local function load()
+    fetch(state.track, filters, 0, PAGE, function(models, total)
+      show(state, filters, M.items(models, state.track), total)
+    end)
   end
 
-  fetch(state.track, filters, 0, PAGE, function(models, total)
-    show(state, M.items(models, state.track), total)
+  -- logged out, the site finds nothing solved and ticks nothing, so say so instead
+  if not api.has_session() then
+    filters.status = nil
+    return load()
+  end
+
+  api.request("GET", "/hackers/me", nil, function(me)
+    if me and not me.model then
+      filters.status = nil
+      hackerrank.report("expired")
+    end
+
+    load()
   end)
 end
 

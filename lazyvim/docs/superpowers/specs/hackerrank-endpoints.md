@@ -46,7 +46,8 @@ function body alone fails with `expected 'package', found 'func'`.
 
 `GET $C/tracks/{track}/challenges?offset=&limit=&filters[...][]=` →
 `models`, `total`. With the cookie each model has `solved` (boolean) and
-`filters[status][]=solved|unsolved` works.
+`filters[status][]=solved|unsolved` works. Without it, `solved` returns nothing and
+`unsolved` returns everything.
 
 ## Account
 

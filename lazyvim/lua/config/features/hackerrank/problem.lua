@@ -21,6 +21,17 @@ local function fetch(slug, cb)
   end)
 end
 
+--- The default language when the problem offers it, else the other one, else nil.
+function M.pick_lang(track, languages, default)
+  local choices = track == "sql" and { "mysql" } or { default, "typescript", "go" }
+
+  for _, lang in ipairs(choices) do
+    if vim.tbl_contains(languages or {}, lang) then
+      return lang
+    end
+  end
+end
+
 local function edit_solution(model, track, lang, command)
   if not vim.tbl_contains(model.languages or {}, lang) then
     return hackerrank.notify(("%s is not offered for this problem"):format(lang), vim.log.levels.WARN)
@@ -34,7 +45,7 @@ local function edit_solution(model, track, lang, command)
   return true
 end
 
-local function show_statement(model)
+local function show_statement(model, in_current_window)
   local buf = vim.api.nvim_create_buf(false, true)
   local lines = statement.render(model)
 
@@ -45,14 +56,28 @@ local function show_statement(model)
   vim.bo[buf].modifiable = false
   vim.bo[buf].bufhidden = "wipe"
 
-  local win = vim.api.nvim_open_win(buf, false, { split = "left" })
+  local win = 0
+
+  if in_current_window then
+    vim.api.nvim_win_set_buf(win, buf)
+  else
+    win = vim.api.nvim_open_win(buf, false, { split = "left" })
+  end
+
   vim.wo[win].wrap = true
   vim.wo[win].linebreak = true
 end
 
 function M.open(item)
   fetch(item.slug, function(model)
-    local lang = item.track == "sql" and "mysql" or hackerrank.config.lang
+    local lang = M.pick_lang(item.track, model.languages, hackerrank.config.lang)
+
+    if not lang then
+      vim.cmd.tabnew()
+      vim.bo.bufhidden = "wipe"
+      show_statement(model, true)
+      return hackerrank.notify("This problem offers none of TypeScript, Go or MySQL", vim.log.levels.WARN)
+    end
 
     if edit_solution(model, item.track, lang, "tabedit") then
       show_statement(model)

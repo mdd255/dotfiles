@@ -9,6 +9,8 @@ M.config = {
 
 function M.setup(opts)
   M.config = vim.tbl_extend("force", M.config, opts or {})
+  -- a literal ~ would be written as a directory of that name
+  M.config.root = vim.fs.normalize(M.config.root)
 end
 
 function M.notify(message, level)

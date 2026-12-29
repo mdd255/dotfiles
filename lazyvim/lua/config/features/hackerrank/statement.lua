@@ -70,12 +70,57 @@ local function clean(markdown)
   return (table.concat(out, "\n"):gsub("\n\n\n+", "\n\n"):gsub("^%s+", ""):gsub("%s+$", ""))
 end
 
-local function samples(html)
-  local out = {}
+-- one section's own markup, so that nothing is taken from the next one
+local function sample(body)
+  body = body:gsub("<style[^>]*>.-</style>", ""):gsub("<svg[^>]*>.-</svg>", "")
 
-  for kind, block in html:gmatch("challenge_sample_(%a+)_body.-<pre>(.-)</pre>") do
-    block = unescape((block:gsub("<[^>]+>", ""))):gsub("\n+$", "")
-    out[#out + 1] = ("## Sample %s\n\n```\n%s\n```"):format(kind == "input" and "Input" or "Output", block)
+  local block = body:match("<pre[^>]*>(.-)</pre>")
+
+  if block then
+    return "```\n" .. unescape((block:gsub("<[^>]+>", ""))):gsub("%s+$", "") .. "\n```"
+  end
+
+  -- written as paragraphs, or as a picture
+  local images = {}
+  local text = body:gsub("<img[^>]*>", function(tag)
+    images[#images + 1] = prose(tag)
+    return ""
+  end)
+
+  text = text:gsub("<(%a+)[^>]*></%1>", ""):gsub("<br%s*/?>%s*", "\n"):gsub("</p>%s*", "\n"):gsub("<[^>]+>", "")
+  text = vim.trim(unescape(text))
+
+  if text ~= "" then
+    table.insert(images, 1, "```\n" .. text .. "\n```")
+  end
+
+  return table.concat(images, "\n\n")
+end
+
+local function samples(html)
+  local out, marks, from = {}, {}, 1
+
+  while true do
+    local start, stop, kind = html:find("challenge_sample_(%a+)_body[^>]*>", from)
+
+    if not start then
+      break
+    end
+
+    marks[#marks + 1] = { start = start, stop = stop, kind = kind }
+    from = stop + 1
+  end
+
+  for i, mark in ipairs(marks) do
+    local body = html:sub(mark.stop + 1, marks[i + 1] and marks[i + 1].start - 1 or #html)
+    -- the next section opens with its wrapper and title
+    body = body:gsub("<div class=['\"]challenge_[%a_]+['\"]>.*$", ""):gsub("<[^>]*$", "")
+
+    local text = sample(body)
+
+    if text ~= "" then
+      out[#out + 1] = ("## Sample %s\n\n%s"):format(mark.kind == "input" and "Input" or "Output", text)
+    end
   end
 
   return out

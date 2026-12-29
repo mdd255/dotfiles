@@ -108,8 +108,8 @@ from reporting `main` redeclared. The directory is configurable.
 
 A new file holds the full program: template head, editable template and tail,
 with comment markers around the editable part. Run and submit send what the
-website would send, taken from between the markers. Edits outside the markers
-are not sent. If a marker is missing or duplicated, nothing is sent and the
+website would send: the whole file without the marker lines, edits outside the
+markers included. If a marker is missing or duplicated, nothing is sent and the
 user is told why. Some problems have no head or tail. An existing file is opened
 untouched.
 
