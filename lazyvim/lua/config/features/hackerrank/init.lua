@@ -56,6 +56,9 @@ M.actions = {
   submit = function()
     require("config.features.hackerrank.judge").send("submit")
   end,
+  language = function()
+    require("config.features.hackerrank.problem").switch_language()
+  end,
   account = function()
     require("config.features.hackerrank.account").open()
   end,
@@ -66,7 +69,7 @@ function M.command()
     local action = M.actions[cmd.args]
 
     if not action then
-      return M.notify("Usage: :HackerRank <login|list|run|submit|account>", vim.log.levels.WARN)
+      return M.notify("Usage: :HackerRank <login|list|run|submit|language|account>", vim.log.levels.WARN)
     end
 
     action()
@@ -75,7 +78,7 @@ function M.command()
     complete = function(lead)
       return vim.tbl_filter(function(name)
         return vim.startswith(name, lead)
-      end, { "login", "list", "run", "submit", "account" })
+      end, { "login", "list", "run", "submit", "language", "account" })
     end,
   })
 end

@@ -99,7 +99,7 @@ t<key>                 # LSP commands (localleader is 't')
 
 ### HackerRank
 
-`:HackerRank <login|list|run|submit|account>`. A problem opens in TypeScript, or MySQL for SQL; switch to
+`:HackerRank <login|list|run|submit|language|account>`. A problem opens in TypeScript, or MySQL for SQL; switch to
 any language it offers.
 
 | Key | Action |
