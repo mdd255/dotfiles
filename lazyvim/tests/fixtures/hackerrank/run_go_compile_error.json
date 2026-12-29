@@ -1,0 +1,23 @@
+{
+ "status": true,
+ "model": {
+  "status": 1,
+  "result": 1,
+  "compilemessage": "# command-line-arguments\n./Solution.go:5:12: undefined: nope\n",
+  "testcase_status": [],
+  "testcase_message": [],
+  "stdin": [
+   "2\n3",
+   "100\n1000"
+  ],
+  "expected_output": [
+   "5",
+   "1100"
+  ],
+  "sample_test_cases_index": [
+   0,
+   1
+  ],
+  "error_code": 0
+ }
+}

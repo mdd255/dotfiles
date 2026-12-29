@@ -1,0 +1,25 @@
+{
+ "status": true,
+ "models": [
+  {
+   "badge_name": "Problem Solving",
+   "badge_type": "problem-solving",
+   "stars": 5,
+   "total_stars": 6,
+   "solved": 83,
+   "total_challenges": 563,
+   "current_points": 1663.39,
+   "hacker_rank": 86441
+  },
+  {
+   "badge_name": "Sql",
+   "badge_type": "sql",
+   "stars": 5,
+   "total_stars": 5,
+   "solved": 45,
+   "total_challenges": 58,
+   "current_points": 670.0,
+   "hacker_rank": 247614
+  }
+ ]
+}

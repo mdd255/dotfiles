@@ -1,0 +1,26 @@
+[
+ {
+  "name": "Artificial Intelligence",
+  "slug": "ai",
+  "practice": {
+   "score": 0.0,
+   "rank": 146202
+  }
+ },
+ {
+  "name": "Algorithms",
+  "slug": "algorithms",
+  "practice": {
+   "score": 1663.3899999999996,
+   "rank": 67067
+  }
+ },
+ {
+  "name": "Python",
+  "slug": "python",
+  "practice": {
+   "score": 0.0,
+   "rank": 4794993
+  }
+ }
+]

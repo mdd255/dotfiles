@@ -1,0 +1,40 @@
+{
+ "models": [
+  {
+   "name": "Symmetric Pairs",
+   "ch_slug": "symmetric-pairs",
+   "con_slug": "master",
+   "url": "/challenges/symmetric-pairs",
+   "created_at": "2024-12-20T02:56:25.000+00:00"
+  },
+  {
+   "name": "Ollivander's Inventory",
+   "ch_slug": "harry-potter-and-wands",
+   "con_slug": "master",
+   "url": "/challenges/harry-potter-and-wands",
+   "created_at": "2024-12-20T02:45:08.000+00:00"
+  },
+  {
+   "name": "Placements",
+   "ch_slug": "placements",
+   "con_slug": "master",
+   "url": "/challenges/placements",
+   "created_at": "2024-12-19T19:37:12.000+00:00"
+  },
+  {
+   "name": "Binary Tree Nodes",
+   "ch_slug": "binary-search-tree-1",
+   "con_slug": "master",
+   "url": "/challenges/binary-search-tree-1",
+   "created_at": "2024-12-19T18:58:14.000+00:00"
+  },
+  {
+   "name": "The Report",
+   "ch_slug": "the-report",
+   "con_slug": "master",
+   "url": "/challenges/the-report",
+   "created_at": "2024-12-19T17:53:15.000+00:00"
+  }
+ ],
+ "last_page": false
+}

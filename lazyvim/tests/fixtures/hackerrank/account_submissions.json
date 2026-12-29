@@ -1,0 +1,70 @@
+{
+ "models": [
+  {
+   "status": "Accepted",
+   "status_code": 1,
+   "language": "mysql",
+   "score": "10.0",
+   "created_at": 1798534037,
+   "time_ago": "1 minute",
+   "kind": "database",
+   "challenge": {
+    "name": "Revising the Select Query I",
+    "slug": "revising-the-select-query"
+   }
+  },
+  {
+   "status": "Accepted",
+   "status_code": 1,
+   "language": "typescript",
+   "score": "1.0",
+   "created_at": 1798534024,
+   "time_ago": "1 minute",
+   "kind": "code",
+   "challenge": {
+    "name": "Solve Me First",
+    "slug": "solve-me-first"
+   }
+  },
+  {
+   "status": "Accepted",
+   "status_code": 1,
+   "language": "go",
+   "score": "1.0",
+   "created_at": 1798534020,
+   "time_ago": "1 minute",
+   "kind": "code",
+   "challenge": {
+    "name": "Solve Me First",
+    "slug": "solve-me-first"
+   }
+  },
+  {
+   "status": "Wrong Answer",
+   "status_code": 2,
+   "language": "mysql",
+   "score": "0.0",
+   "created_at": 1734663385,
+   "time_ago": "about 2 years",
+   "kind": "database",
+   "challenge": {
+    "name": "Symmetric Pairs",
+    "slug": "symmetric-pairs"
+   }
+  },
+  {
+   "status": "Wrong Answer",
+   "status_code": 2,
+   "language": "mysql",
+   "score": "0.0",
+   "created_at": 1734662708,
+   "time_ago": "about 2 years",
+   "kind": "database",
+   "challenge": {
+    "name": "Ollivander's Inventory",
+    "slug": "harry-potter-and-wands"
+   }
+  }
+ ],
+ "total": 5
+}
