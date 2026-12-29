@@ -23,6 +23,7 @@ return {
       { "<Leader>d", group = " DB UI" },
       { "<Leader>s", group = " Diffview open" },
       { "<Leader>c", group = " Docker" },
+      { "<Leader>H", group = " HackerRank" },
       { "<Leader><Tab>", group = " New tab" },
       { "gs", group = " Git stash/status" },
       { "ga", group = " Git add/restore" },
