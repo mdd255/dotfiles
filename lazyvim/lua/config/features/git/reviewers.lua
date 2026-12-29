@@ -1,8 +1,6 @@
 -- PR reviewers: repo collaborators and the multi-select picker.
 local utils = require("config.utils")
-local custom_layout = utils.custom_layout
 local cache = require("config.cache")
-local snacks = require("snacks")
 local shared = require("config.features.git.utils")
 local notify_opts = shared.notify_opts
 local GH_TTL_MS = shared.GH_TTL_MS
@@ -93,39 +91,23 @@ function M.select(title, callback)
       return
     end
 
-    snacks.picker.pick({
-      finder = function()
-        return items
-      end,
+    utils.menu_picker(items, function(selected)
+      local reviewers = {}
+
+      for _, sel in ipairs(selected) do
+        table.insert(reviewers, sel.text)
+      end
+
+      callback(table.concat(reviewers, ","))
+    end, {
       format = function(item, _)
         return { { item.text, "Function" } }
       end,
-      layout = custom_layout({
+      layout = {
         title = { { title or "  Select reviewers ", "Function" } },
         width = 0.3,
-      }),
-      multi = { "confirm" },
-      win = {
-        input = {
-          keys = {
-            ["<Tab>"] = { "select_and_clear", mode = { "i", "n" } },
-          },
-        },
       },
-      confirm = function(picker)
-        local selected = picker:selected()
-        local reviewers = {}
-
-        for _, sel in ipairs(selected) do
-          table.insert(reviewers, sel.text)
-        end
-
-        picker:close()
-
-        vim.schedule(function()
-          callback(table.concat(reviewers, ","))
-        end)
-      end,
+      multi = true,
     })
   end
 
