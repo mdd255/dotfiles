@@ -4,6 +4,7 @@ local term_cmd = utils.term_cmd
 local parse_json_lines = utils.parse_json_lines
 local HL = utils.HL
 local custom_input = utils.custom_input
+local mutation = require("config.utils.mutation")
 local cache = require("config.cache")
 local docker_logic = require("config.features.docker.utils")
 local notify_opts = docker_logic.notify_opts
@@ -24,27 +25,59 @@ local CONTAINER_FILTERS = {
 }
 
 -- one `docker <args> <id>` per selected container, reopening the picker once all are done
-local function container_command(name, args, verb, past)
-  return function(containers)
-    local on_success, on_failure = docker_logic.once_after(#containers, container_mutate_success)
-
-    for _, c in ipairs(containers) do
+local function container_command(name, args, verb, past, confirm)
+  local command = {
+    notify = notify_opts,
+    changed = container_mutate_success,
+    confirm = confirm,
+    command = function(c)
       local cmd = vim.list_extend({ "docker" }, args)
       table.insert(cmd, c.ID)
+      return cmd
+    end,
+    info = function(c)
+      return verb .. " " .. c.Names .. "..."
+    end,
+    success = function(c)
+      return past .. " " .. c.Names
+    end,
+    failed = function(c)
+      return "Failed to " .. name .. " " .. c.Names .. ": "
+    end,
+  }
 
-      exec_async(cmd, {
-        notify = notify_opts,
-        info_label = verb .. " " .. c.Names .. "...",
-        success_label = past .. " " .. c.Names,
-        failed_label = "Failed to " .. name .. " " .. c.Names .. ": ",
-        on_success = on_success,
-        on_failure = on_failure,
-      })
-    end
+  return function(containers)
+    mutation.apply(command, containers)
   end
 end
 
-local remove_containers = container_command("remove", { "rm", "-f" }, "Removing", "Removed")
+local rename = {
+  notify = notify_opts,
+  changed = container_mutate_success,
+  ask = function(c, reply)
+    local function skip()
+      reply(nil)
+    end
+
+    custom_input("  Rename " .. c.Names .. ":", { default = c.Names, on_cancel = skip }, function(new_name)
+      if not new_name or new_name == "" or new_name == c.Names then
+        skip()
+        return
+      end
+
+      reply(new_name)
+    end)
+  end,
+  command = function(c, new_name)
+    return { "docker", "rename", c.Names, new_name }
+  end,
+  success = function(c, new_name)
+    return "Renamed " .. c.Names .. " → " .. new_name
+  end,
+  failed = function()
+    return "Failed to rename: "
+  end,
+}
 
 local CONTAINER_ACTIONS = {
   {
@@ -84,34 +117,15 @@ local CONTAINER_ACTIONS = {
   {
     text = " remove",
     hl = HL.err,
-    run = function(containers)
-      utils.confirm_dangerous(" 󰧧 Remove " .. #containers .. " container(s)?", function()
-        remove_containers(containers)
-      end)
-    end,
+    run = container_command("remove", { "rm", "-f" }, "Removing", "Removed", function(containers)
+      return " 󰧧 Remove " .. #containers .. " container(s)?"
+    end),
   },
   {
     text = "✏ rename",
     hl = HL.ident,
     run = function(containers)
-      local on_success, on_failure = docker_logic.once_after(#containers, container_mutate_success)
-
-      for _, c in ipairs(containers) do
-        custom_input("  Rename " .. c.Names .. ":", { default = c.Names, on_cancel = on_failure }, function(new_name)
-          if not new_name or new_name == "" or new_name == c.Names then
-            on_failure()
-            return
-          end
-
-          exec_async({ "docker", "rename", c.Names, new_name }, {
-            notify = notify_opts,
-            success_label = "Renamed " .. c.Names .. " → " .. new_name,
-            failed_label = "Failed to rename: ",
-            on_success = on_success,
-            on_failure = on_failure,
-          })
-        end)
-      end
+      mutation.apply(rename, containers)
     end,
   },
   {

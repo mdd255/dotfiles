@@ -1,9 +1,9 @@
 local utils = require("config.utils")
-local exec_async = utils.exec_async
 local term_cmd = utils.term_cmd
 local parse_json_lines = utils.parse_json_lines
 local HL = utils.HL
 local custom_input = utils.custom_input
+local mutation = require("config.utils.mutation")
 local cache = require("config.cache")
 local docker_logic = require("config.features.docker.utils")
 local notify_opts = docker_logic.notify_opts
@@ -17,6 +17,26 @@ local function image_mutate_success()
   images.drop()
   open_image_picker()
 end
+
+local remove = {
+  notify = notify_opts,
+  changed = image_mutate_success,
+  confirm = function(images)
+    return " 󰧧 Force-remove " .. #images .. " image(s)?"
+  end,
+  command = function(img)
+    return { "docker", "rmi", "-f", img.ID }
+  end,
+  info = function(img)
+    return "Force removing " .. docker_logic.image_ref(img) .. "..."
+  end,
+  success = function(img)
+    return "Removed " .. docker_logic.image_ref(img)
+  end,
+  failed = function()
+    return "Failed to remove: "
+  end,
+}
 
 local IMAGE_ACTIONS = {
   {
@@ -58,13 +78,22 @@ local IMAGE_ACTIONS = {
 
           table.insert(args, docker_logic.image_ref(img))
 
-          exec_async(args, {
+          mutation.apply({
             notify = notify_opts,
-            info_label = "Starting " .. docker_logic.image_ref(img) .. "...",
-            success_label = "Container started",
-            failed_label = "Failed to start container: ",
-            on_success = container_mutate_success,
-          })
+            changed = container_mutate_success,
+            command = function()
+              return args
+            end,
+            info = function()
+              return "Starting " .. docker_logic.image_ref(img) .. "..."
+            end,
+            success = function()
+              return "Container started"
+            end,
+            failed = function()
+              return "Failed to start container: "
+            end,
+          }, { img })
         end,
       })
     end,
@@ -73,20 +102,7 @@ local IMAGE_ACTIONS = {
     text = " remove",
     hl = HL.err,
     run = function(images)
-      utils.confirm_dangerous(" 󰧧 Force-remove " .. #images .. " image(s)?", function()
-        local on_success, on_failure = docker_logic.once_after(#images, image_mutate_success)
-
-        for _, img in ipairs(images) do
-          exec_async({ "docker", "rmi", "-f", img.ID }, {
-            notify = notify_opts,
-            info_label = "Force removing " .. docker_logic.image_ref(img) .. "...",
-            success_label = "Removed " .. docker_logic.image_ref(img),
-            failed_label = "Failed to remove: ",
-            on_success = on_success,
-            on_failure = on_failure,
-          })
-        end
-      end)
+      mutation.apply(remove, images)
     end,
   },
   {
@@ -104,12 +120,19 @@ local IMAGE_ACTIONS = {
           return
         end
 
-        exec_async({ "docker", "tag", img.ID, new_tag }, {
+        mutation.apply({
           notify = notify_opts,
-          success_label = "Tagged as " .. new_tag,
-          failed_label = "Failed to tag: ",
-          on_success = image_mutate_success,
-        })
+          changed = image_mutate_success,
+          command = function()
+            return { "docker", "tag", img.ID, new_tag }
+          end,
+          success = function()
+            return "Tagged as " .. new_tag
+          end,
+          failed = function()
+            return "Failed to tag: "
+          end,
+        }, { img })
       end)
     end,
   },

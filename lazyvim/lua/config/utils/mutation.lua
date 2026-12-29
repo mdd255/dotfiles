@@ -1,0 +1,77 @@
+local utils = require("config.utils")
+
+local M = {}
+
+-- Returns per-command on_success/on_failure hooks that run `on_done` once after
+-- `n` commands have finished (success or failure), if at least one succeeded.
+local function once_after(n, on_done)
+  local pending, any_ok = n, false
+
+  local function finish(ok)
+    any_ok = any_ok or ok
+    pending = pending - 1
+
+    if pending == 0 and any_ok then
+      on_done()
+    end
+  end
+
+  return function()
+    finish(true)
+  end, function()
+    finish(false)
+  end
+end
+
+--- A command that changes what a picker shows, run once per picked item.
+---@class Mutation
+---@field notify table vim.notify opts
+---@field changed fun() drops what is now stale and reopens what should be shown
+---@field command fun(item: any, answer?: any): string[]
+---@field success fun(item: any, answer?: any): string
+---@field failed fun(item: any, answer?: any): string
+---@field info? fun(item: any, answer?: any): string
+---@field confirm? fun(items: any[]): string prompt; set for dangerous mutations
+---@field ask? fun(item: any, reply: fun(answer?: any)) input needed per item; reply(nil) skips it
+
+--- Confirm if dangerous, run on every item, then call `changed` once for the batch.
+---@param mutation Mutation
+---@param items any[]
+function M.apply(mutation, items)
+  local function run()
+    local on_success, on_failure = once_after(#items, mutation.changed)
+
+    for _, item in ipairs(items) do
+      local function send(answer)
+        utils.exec_async(mutation.command(item, answer), {
+          notify = mutation.notify,
+          info_label = mutation.info and mutation.info(item, answer),
+          success_label = mutation.success(item, answer),
+          failed_label = mutation.failed(item, answer),
+          on_success = on_success,
+          on_failure = on_failure,
+        })
+      end
+
+      if mutation.ask then
+        mutation.ask(item, function(answer)
+          if answer == nil then
+            on_failure()
+          else
+            send(answer)
+          end
+        end)
+      else
+        send()
+      end
+    end
+  end
+
+  if mutation.confirm then
+    utils.confirm_dangerous(mutation.confirm(items), run)
+  else
+    run()
+  end
+end
+
+return M
