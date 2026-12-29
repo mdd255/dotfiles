@@ -73,7 +73,7 @@ function M.float_input(prompt, opts, callback)
     done = true
 
     if vim.api.nvim_win_is_valid(win) then
-      vim.api.nvim_win_close(win, true)
+      pcall(vim.api.nvim_win_close, win, true) -- fails while WinClosed is already closing it
     end
 
     vim.schedule(function()
@@ -96,6 +96,15 @@ function M.float_input(prompt, opts, callback)
   vim.keymap.set({ "n", "i" }, "<Esc>", function()
     finish(nil)
   end, { buffer = buf, silent = true })
+
+  -- closed some other way (`:q`, `<C-w>c`): cancel, so nobody waits for an answer forever
+  vim.api.nvim_create_autocmd("WinClosed", {
+    pattern = tostring(win),
+    once = true,
+    callback = function()
+      finish(nil)
+    end,
+  })
 
   vim.schedule(function()
     vim.cmd("startinsert!")

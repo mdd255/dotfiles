@@ -41,30 +41,45 @@ function M.apply(mutation, items)
   local function run()
     local on_success, on_failure = once_after(#items, mutation.changed)
 
-    for _, item in ipairs(items) do
-      local function send(answer)
-        utils.exec_async(mutation.command(item, answer), {
-          notify = mutation.notify,
-          info_label = mutation.info and mutation.info(item, answer),
-          success_label = mutation.success(item, answer),
-          failed_label = mutation.failed(item, answer),
-          on_success = on_success,
-          on_failure = on_failure,
-        })
+    local function send(item, answer)
+      utils.exec_async(mutation.command(item, answer), {
+        notify = mutation.notify,
+        info_label = mutation.info and mutation.info(item, answer),
+        success_label = mutation.success(item, answer),
+        failed_label = mutation.failed(item, answer),
+        on_success = on_success,
+        on_failure = on_failure,
+      })
+    end
+
+    if not mutation.ask then
+      for _, item in ipairs(items) do
+        send(item)
       end
 
-      if mutation.ask then
-        mutation.ask(item, function(answer)
-          if answer == nil then
-            on_failure()
-          else
-            send(answer)
-          end
-        end)
-      else
-        send()
-      end
+      return
     end
+
+    -- one prompt at a time, so that they do not stack on top of each other
+    local function ask(i)
+      local item = items[i]
+
+      if item == nil then
+        return
+      end
+
+      mutation.ask(item, function(answer)
+        if answer == nil then
+          on_failure()
+        else
+          send(item, answer)
+        end
+
+        ask(i + 1)
+      end)
+    end
+
+    ask(1)
   end
 
   if mutation.confirm then
