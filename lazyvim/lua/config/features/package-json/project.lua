@@ -36,16 +36,32 @@ local function read_json(path)
   return data
 end
 
+local LOCKFILES = {
+  { file = "yarn.lock", pm = "yarn" },
+  { file = "pnpm-lock.yaml", pm = "pnpm" },
+  { file = "package-lock.json", pm = "npm" },
+}
+
+-- the nearest lockfile wins, searching up to the repo root (workspaces keep it there)
 local function get_pkg_manager(root)
-  if vim.fn.filereadable(root .. "/yarn.lock") == 1 then
-    return "yarn"
-  end
+  local repo = vim.fs.root(root, ".git") or root
+  local dir = root
 
-  if vim.fn.filereadable(root .. "/pnpm-lock.yaml") == 1 then
-    return "pnpm"
-  end
+  while true do
+    for _, lock in ipairs(LOCKFILES) do
+      if vim.fn.filereadable(dir .. "/" .. lock.file) == 1 then
+        return lock.pm
+      end
+    end
 
-  return "npm"
+    local parent = vim.fs.dirname(dir)
+
+    if dir == repo or parent == dir then
+      return "npm"
+    end
+
+    dir = parent
+  end
 end
 
 local function require_root()
