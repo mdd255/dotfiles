@@ -99,7 +99,8 @@ t<key>                 # LSP commands (localleader is 't')
 
 ### HackerRank
 
-`:HackerRank <login|list|run|submit|account>`, for TypeScript, Go and MySQL.
+`:HackerRank <login|list|run|submit|account>`. A problem opens in TypeScript, or MySQL for SQL; switch to
+any language it offers.
 
 | Key | Action |
 |-----|--------|
@@ -107,7 +108,7 @@ t<key>                 # LSP commands (localleader is 't')
 | `<leader>Hl` | Problem list, easiest first, unsolved by default. In the picker: `<C-f>` status, difficulty and subdomain form, `<C-t>` track, `<C-l>` skill |
 | `<leader>Hr` | Run the sample tests |
 | `<leader>Hs` | Submit |
-| `<leader>HL` | Switch between TypeScript and Go |
+| `<leader>HL` | Pick another language |
 | `<leader>Ha` | Account summary |
 
 To log in, copy the `_hrank_session` cookie value from your browser's DevTools

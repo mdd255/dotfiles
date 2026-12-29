@@ -24,7 +24,6 @@ little friction sits between "I want to practise" and "submitted".
 - Editorials, discussions and leaderboards.
 - Publishing as a standalone plugin.
 - Preparation kits.
-- Languages other than TypeScript, Go and SQL.
 
 ## Anti-goals
 
@@ -113,9 +112,8 @@ markers included. If a marker is missing or duplicated, nothing is sent and the
 user is told why. Some problems have no head or tail. An existing file is opened
 untouched.
 
-Supported: TypeScript (`.ts`), Go (`.go`) and SQL in the MySQL dialect (`.sql`).
-The default is configurable and can be switched per problem. SQL problems are
-MySQL only.
+Supported: every language the problem offers, chosen from a picker. TypeScript is
+the configurable default, MySQL for SQL problems.
 
 ### Run and submit
 

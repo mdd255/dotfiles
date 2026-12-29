@@ -21,15 +21,31 @@ local function fetch(slug, cb)
   end)
 end
 
---- The default language when the problem offers it, else the other one, else nil.
+--- What the problem offers that there is a file type for, by name.
+local function offered(languages)
+  local out = vim.tbl_filter(function(lang)
+    return solution.LANGS[lang] ~= nil
+  end, languages or {})
+
+  table.sort(out, function(a, b)
+    return solution.LANGS[a].name:lower() < solution.LANGS[b].name:lower()
+  end)
+
+  return out
+end
+
+--- The default language when the problem offers it, else the first usable one, else nil.
 function M.pick_lang(track, languages, default)
   local choices = track == "sql" and { "mysql" } or { default, "typescript", "go" }
+  local available = offered(languages)
 
   for _, lang in ipairs(choices) do
-    if vim.tbl_contains(languages or {}, lang) then
+    if vim.tbl_contains(available, lang) then
       return lang
     end
   end
+
+  return available[1]
 end
 
 local function edit_solution(model, track, lang, command)
@@ -83,7 +99,7 @@ function M.open(item)
       vim.cmd.tabnew()
       vim.bo.bufhidden = "wipe"
       show_statement(model, true)
-      return hackerrank.notify("This problem offers none of TypeScript, Go or MySQL", vim.log.levels.WARN)
+      return hackerrank.notify("This problem offers no language that can be edited here", vim.log.levels.WARN)
     end
 
     if edit_solution(model, item.track, lang, "tabedit") then
@@ -92,20 +108,34 @@ function M.open(item)
   end)
 end
 
---- Swaps the solution in this window between TypeScript and Go.
+--- Picks another language for the solution in this window.
 function M.switch_language()
   local context = M.context(0)
 
-  if not context or context.lang == "mysql" then
-    return hackerrank.notify("Not a TypeScript or Go solution", vim.log.levels.WARN)
+  if not context then
+    return hackerrank.notify("Not a HackerRank solution", vim.log.levels.WARN)
   end
 
-  fetch(context.slug, function(model)
-    local lang = context.lang == "go" and "typescript" or "go"
+  -- the answer and the choice come later, by when another window may have focus
+  local win = vim.api.nvim_get_current_win()
 
-    if edit_solution(model, context.track, lang, "edit") then
-      hackerrank.notify("Switched to " .. (lang == "go" and "Go" or "TypeScript"))
-    end
+  fetch(context.slug, function(model)
+    local items = vim.tbl_map(function(lang)
+      local current = lang == context.lang and "  (current)" or ""
+      return { text = solution.LANGS[lang].name .. current, value = lang }
+    end, offered(model.languages))
+
+    require("config.utils.picker").menu_picker(items, function(item)
+      if item.value == context.lang or not vim.api.nvim_win_is_valid(win) then
+        return
+      end
+
+      vim.api.nvim_set_current_win(win)
+
+      if edit_solution(model, context.track, item.value, "edit") then
+        hackerrank.notify("Switched to " .. solution.LANGS[item.value].name)
+      end
+    end, { title = "Language", height = 0.6 })
   end)
 end
 
