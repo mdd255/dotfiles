@@ -11,6 +11,7 @@ local get_branches = shared.get_branches
 
 local M = {}
 
+local pr_logic = require("config.features.git.pr")
 local CREATING_NOTIF_ID = "gh_pr_creating"
 
 local function branch_items(skip_key)
@@ -79,25 +80,7 @@ end
 
 function M.run(on_created)
   local function create_pr_with_gh(data)
-    local args = { "gh", "pr", "create", "--base", data.base, "--head", data.target, "--title", data.title }
-
-    table.insert(args, "--body")
-    table.insert(args, data.body)
-
-    if data.assignee ~= "" then
-      table.insert(args, "--assignee")
-      table.insert(args, data.assignee)
-    end
-
-    if data.reviewers ~= "" then
-      table.insert(args, "--reviewer")
-      table.insert(args, data.reviewers)
-    end
-
-    if data.label ~= "" then
-      table.insert(args, "--label")
-      table.insert(args, data.label)
-    end
+    local args = pr_logic.create_args(data)
 
     local cmd_str = table.concat(args, " ")
 
@@ -127,9 +110,9 @@ function M.run(on_created)
       local local_sha = local_res.code == 0 and vim.trim(local_res.stdout or "") or ""
 
       utils.run({ "git", "ls-remote", "--heads", "origin", data.target }, { text = true }, function(remote_res)
-        local remote_sha = remote_res.code == 0 and (vim.trim(remote_res.stdout or ""):match("^(%x+)") or "") or ""
+        local remote = remote_res.code == 0 and vim.trim(remote_res.stdout or "") or ""
 
-        if local_sha ~= "" and local_sha == remote_sha then
+        if not pr_logic.needs_push(local_sha, remote) then
           create_pr()
           return
         end
@@ -155,15 +138,7 @@ function M.run(on_created)
     git_out({ "git", "symbolic-ref", "--short", "refs/remotes/origin/HEAD" }, function(ref)
       invalidate_current_branch() -- branch may have changed outside nvim
       fetch_current_branch(function(head)
-        local base = ref:gsub("^origin/", "")
-
-        if base == "" then
-          base = "main"
-        end
-
-        if base == head then
-          base = "" -- cannot open a PR into itself: let the user pick
-        end
+        local base = pr_logic.default_base(ref, head)
 
         prompt_pr_form({ target = head, base = base, title = title }, function(d)
           vim.notify(

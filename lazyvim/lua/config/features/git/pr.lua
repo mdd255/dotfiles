@@ -195,4 +195,37 @@ function M.unresolved_threads(json)
   return count
 end
 
+--- Base branch offered for a new PR, from origin's default ref ("" when unknown).
+--- Empty when that is the head itself: a PR cannot go into its own branch.
+function M.default_base(origin_ref, head)
+  local base = origin_ref:gsub("^origin/", "")
+
+  if base == "" then
+    base = "main"
+  end
+
+  return base == head and "" or base
+end
+
+--- False only when origin already has the head branch at the same commit.
+---@param local_sha string "" when the branch could not be resolved
+---@param ls_remote string output of `git ls-remote --heads`
+function M.needs_push(local_sha, ls_remote)
+  return local_sha == "" or local_sha ~= ls_remote:match("^(%x+)")
+end
+
+--- Argv of `gh pr create` for the submitted form.
+function M.create_args(data)
+  local args = { "gh", "pr", "create", "--base", data.base, "--head", data.target, "--title", data.title }
+  vim.list_extend(args, { "--body", data.body })
+
+  for _, key in ipairs({ "assignee", "reviewers", "label" }) do
+    if data[key] ~= "" then
+      vim.list_extend(args, { key == "reviewers" and "--reviewer" or "--" .. key, data[key] })
+    end
+  end
+
+  return args
+end
+
 return M
