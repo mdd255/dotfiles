@@ -20,6 +20,8 @@ local PR_FILTERS = {
   { name = "All open", search = "" },
   { name = "My PRs", search = "author:@me" },
   { name = "Review requested", search = "user-review-requested:@me" },
+  -- `gh pr list` only looks at open PRs unless told otherwise
+  { name = "Closed", search = "is:closed is:unmerged", state = "all" },
 }
 
 local PR_TTL_MS = 5 * 60 * 1000 -- 5m
@@ -37,6 +39,10 @@ local function fetch_prs(callback, root, filter)
 
   if filter.search and filter.search ~= "" then
     vim.list_extend(cmd, { "--search", filter.search })
+  end
+
+  if filter.state then
+    vim.list_extend(cmd, { "--state", filter.state })
   end
 
   utils.system_async(cmd, notify_opts, "Failed to list PRs", function(out)
