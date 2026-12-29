@@ -99,45 +99,12 @@ open_packages_picker = function(root)
     return
   end
 
-  local items = {}
-
-  local function collect(deps, is_dev)
-    for name, spec in pairs(deps or {}) do
-      local info = read_json(root .. "/node_modules/" .. name .. "/package.json")
-      local repo = info and info.repository
-
-      local homepage = (info and info.homepage)
-        or (type(repo) == "string" and repo)
-        or (type(repo) == "table" and repo.url)
-        or nil
-
-      table.insert(items, {
-        name = name,
-        spec = spec,
-        version = info and info.version or "—",
-        description = info and info.description or "",
-        license = type(info and info.license) == "string" and info.license or "—",
-        homepage = homepage,
-        is_dev = is_dev,
-      })
-    end
-  end
-
-  collect(pkg.dependencies, false)
-  collect(pkg.devDependencies, true)
+  local items = project.dependencies(root, pkg)
 
   if #items == 0 then
     vim.notify("No dependencies found", vim.log.levels.WARN, notify_opts)
     return
   end
-
-  table.sort(items, function(a, b)
-    if a.is_dev ~= b.is_dev then
-      return not a.is_dev
-    end
-
-    return a.name < b.name
-  end)
 
   local pm = get_pkg_manager(root)
 

@@ -21,42 +21,60 @@ local function save_history(h)
   end
 end
 
-local function get_history(key)
-  return load_history()[key] or {}
+local function script_key(root, script)
+  return root .. "|" .. script
 end
 
-local function add_to_history(key, args)
-  if args == "" then
-    return
+local function order_key(root)
+  return root .. "|__script_order__"
+end
+
+local function last_key(root)
+  return root .. "|__last_run__"
+end
+
+--- Remember a run: the script moves to the front, non-empty args join its history.
+function M.record(root, script, args)
+  local h = load_history()
+
+  if args ~= "" then
+    local key = script_key(root, script)
+    h[key] = h[key] or {}
+    packages_logic.push_history(h[key], args, MAX_HISTORY)
   end
 
-  local h = load_history()
-  h[key] = h[key] or {}
-
-  packages_logic.push_history(h[key], args, MAX_HISTORY)
+  h[order_key(root)] = h[order_key(root)] or {}
+  packages_logic.push_history(h[order_key(root)], script, MAX_HISTORY)
+  h[last_key(root)] = { script, args }
 
   save_history(h)
 end
 
-local function add_to_script_order(root, script)
-  add_to_history(root .. "|__script_order__", script)
+---Scripts of the project, most recently run first.
+function M.script_order(root)
+  return load_history()[order_key(root)] or {}
 end
 
-local function get_script_order(root)
-  return get_history(root .. "|__script_order__")
+---Args the script was run with, most recent first.
+function M.past_args(root, script)
+  return load_history()[script_key(root, script)] or {}
 end
 
-local function record_run(root, script, args)
+---The last run's script and args, or nil when nothing was run.
+---History written before runs were recorded falls back to the script order.
+function M.last_run(root)
   local h = load_history()
-  packages_logic.record_run(h, root, script, args)
-  save_history(h)
-end
+  local run = h[last_key(root)]
 
-M.load_history = load_history
-M.get_history = get_history
-M.add_to_history = add_to_history
-M.add_to_script_order = add_to_script_order
-M.get_script_order = get_script_order
-M.record_run = record_run
+  if run then
+    return run[1], run[2]
+  end
+
+  local script = (h[order_key(root)] or {})[1]
+
+  if script then
+    return script, (h[script_key(root, script)] or {})[1] or ""
+  end
+end
 
 return M
