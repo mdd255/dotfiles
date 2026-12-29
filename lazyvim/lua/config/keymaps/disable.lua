@@ -1,5 +1,5 @@
 -- LazyVim and built-in default keymaps that are intentionally turned off.
-local unmap = require("config.utils").unmap
+local unmap = require("config.utils.keymap").unmap
 
 unmap({
   { "j" },

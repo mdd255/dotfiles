@@ -1,17 +1,18 @@
 -- Create PR: the form, the push of the head branch and `gh pr create`.
-local utils = require("config.utils")
-local exec_async = utils.exec_async
+local exec = require("config.utils.exec")
+local forms = require("config.utils.form")
+local exec_async = exec.exec_async
 local snacks = require("snacks")
 local shared = require("config.features.git.utils")
 local collaborators = require("config.features.git.reviewers").collaborators
 local notify_opts = shared.notify_opts
-local fetch_current_branch = shared.fetch_current_branch
-local invalidate_current_branch = shared.invalidate_current_branch
+local context = require("config.features.git.context")
 local get_branches = shared.get_branches
 
 local M = {}
 
 local pr_logic = require("config.features.git.pr")
+local prs = require("config.features.git.prs")
 local CREATING_NOTIF_ID = "gh_pr_creating"
 
 local function branch_items(skip_key)
@@ -25,7 +26,7 @@ local function branch_items(skip_key)
 end
 
 local function prompt_pr_form(defaults, callback)
-  utils.form({
+  forms.form({
     title = "   Create Pull Request ",
     submit_label = "create",
     notify_title = notify_opts.title,
@@ -106,10 +107,10 @@ function M.run(on_created)
     end
 
     -- skip the push when origin already has the head branch at the same commit
-    utils.run({ "git", "rev-parse", data.target }, { text = true }, function(local_res)
+    exec.run({ "git", "rev-parse", data.target }, { text = true }, function(local_res)
       local local_sha = local_res.code == 0 and vim.trim(local_res.stdout or "") or ""
 
-      utils.run({ "git", "ls-remote", "--heads", "origin", data.target }, { text = true }, function(remote_res)
+      exec.run({ "git", "ls-remote", "--heads", "origin", data.target }, { text = true }, function(remote_res)
         local remote = remote_res.code == 0 and vim.trim(remote_res.stdout or "") or ""
 
         if not pr_logic.needs_push(local_sha, remote) then
@@ -121,7 +122,10 @@ function M.run(on_created)
           notify = notify_opts,
           suppress_notify = true,
           failed_label = "Failed to push branch: ",
-          on_success = create_pr,
+          on_success = function()
+            prs.drop() -- stale even if creating the PR then fails
+            create_pr()
+          end,
           on_failure = hide_creating,
         })
       end)
@@ -129,15 +133,14 @@ function M.run(on_created)
   end
 
   local function git_out(args, cb)
-    utils.run(args, { text = true }, function(res)
+    exec.run(args, { text = true }, function(res)
       cb(res.code == 0 and vim.trim(res.stdout or "") or "")
     end)
   end
 
   git_out({ "git", "log", "-1", "--pretty=%s" }, function(title)
     git_out({ "git", "symbolic-ref", "--short", "refs/remotes/origin/HEAD" }, function(ref)
-      invalidate_current_branch() -- branch may have changed outside nvim
-      fetch_current_branch(function(head)
+      context.branch(function(head)
         local base = pr_logic.default_base(ref, head)
 
         prompt_pr_form({ target = head, base = base, title = title }, function(d)

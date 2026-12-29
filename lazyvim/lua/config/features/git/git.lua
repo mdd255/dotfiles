@@ -1,22 +1,20 @@
 -- Git command operations (add, checkout, stash, reset, commit, push, log, ...)
-local utils = require("config.utils")
-local mutation = require("config.utils.mutation")
-local exec_async = utils.exec_async
-local custom_layout = utils.custom_layout
-local custom_input = utils.custom_input
-local editor_input = utils.editor_input
-local HL = utils.HL
-local snacks = require("snacks")
+local input = require("config.utils.input")
+local exec = require("config.utils.exec")
+local pickers = require("config.utils.picker")
+local change = require("config.features.git.change")
+local custom_input = input.custom_input
+local editor_input = input.editor_input
+local HL = input.HL
 local shared = require("config.features.git.utils")
 local notify_opts = shared.notify_opts
-local fetch_current_branch = shared.fetch_current_branch
-local invalidate_current_branch = shared.invalidate_current_branch
+local context = require("config.features.git.context")
 local branch_picker = shared.branch_picker
 
 local M = {}
 
 local function get_recent_commits(limit)
-  return utils.system_async(
+  return exec.system_async(
     { "git", "log", "--oneline", "--max-count=" .. (limit or 30) },
     notify_opts,
     "Failed to get commits",
@@ -42,7 +40,7 @@ local function format_commit(item)
 end
 
 local function get_stashes()
-  return utils.system_async({ "git", "stash", "list" }, notify_opts, "Failed to get stashes", function(out)
+  return exec.system_async({ "git", "stash", "list" }, notify_opts, "Failed to get stashes", function(out)
     local items = {}
     for line in out:gmatch("[^\r\n]+") do
       if line ~= "" then
@@ -63,7 +61,7 @@ local function stash_picker(title, on_confirm, title_hl)
       return
     end
 
-    utils.menu_picker(items, on_confirm, {
+    pickers.menu_picker(items, on_confirm, {
       title = { { " " .. title, title_hl or "DiagnosticInfo" } },
       width = 0.55,
       format = function(item, _)
@@ -82,8 +80,7 @@ local function stash_picker(title, on_confirm, title_hl)
 end
 
 function M.git_add_all()
-  exec_async({ "git", "add", "." }, {
-    notify = notify_opts,
+  change("local", { "git", "add", "." }, {
     success_label = "All changes staged successfully",
     failed_label = "Failed to stage changes: ",
   })
@@ -93,10 +90,8 @@ function M.git_checkout_branch()
   branch_picker({
     title = "  Select branch ",
     on_confirm = function(branch)
-      mutation.mutator(notify_opts, function()
-        invalidate_current_branch()
-        M.git_pull()
-      end)({ "git", "checkout", branch }, {
+      change("local", { "git", "checkout", branch }, {
+        after = M.git_pull,
         success_label = "Checked out " .. branch,
         failed_label = "Failed to checkout branch: ",
       })
@@ -107,7 +102,7 @@ end
 function M.git_checkout_new_branch()
   local function on_input(branch_name)
     if branch_name and branch_name ~= "" then
-      mutation.mutator(notify_opts, invalidate_current_branch)({ "git", "checkout", "-b", branch_name }, {
+      change("local", { "git", "checkout", "-b", branch_name }, {
         success_label = "Created and checked out " .. branch_name,
         failed_label = "Failed to create branch: ",
       })
@@ -136,7 +131,8 @@ function M.git_delete_branch()
       return { { item.text, "DiagnosticError" } }
     end,
     on_confirm = function(branch)
-      mutation.mutator(notify_opts, M.git_delete_branch)({ "git", "branch", "-d", branch }, {
+      change("local", { "git", "branch", "-d", branch }, {
+        after = M.git_delete_branch,
         success_label = "Deleted " .. branch,
         failed_label = "Failed to delete branch (use -D to force): ",
       })
@@ -145,18 +141,15 @@ function M.git_delete_branch()
 end
 
 local function reset_hard(ref)
-  utils.confirm_dangerous(" 󱄌 git reset --hard " .. ref .. "?", function()
-    exec_async({ "git", "reset", "--hard", ref }, {
-      notify = notify_opts,
-      success_label = "Hard reset to " .. ref .. " successful",
-      failed_label = "Hard reset failed: ",
-    })
-  end)
+  change("local", { "git", "reset", "--hard", ref }, {
+    confirm = " 󱄌 git reset --hard " .. ref .. "?",
+    success_label = "Hard reset to " .. ref .. " successful",
+    failed_label = "Hard reset failed: ",
+  })
 end
 
 local function cherry_pick(hash)
-  exec_async({ "git", "cherry-pick", hash }, {
-    notify = notify_opts,
+  change("local", { "git", "cherry-pick", hash }, {
     info_label = "Cherry-picking " .. hash .. "...",
     success_label = "Cherry-picked " .. hash,
     failed_label = "Failed to cherry-pick: ",
@@ -164,8 +157,7 @@ local function cherry_pick(hash)
 end
 
 local function revert(hash)
-  exec_async({ "git", "revert", hash, "--no-edit" }, {
-    notify = notify_opts,
+  change("local", { "git", "revert", hash, "--no-edit" }, {
     success_label = "Reverted " .. hash,
     failed_label = "Failed to revert: ",
   })
@@ -191,7 +183,7 @@ local COMMIT_ACTIONS = {
     text = "󰿄 Checkout",
     hl = HL.ok,
     run = function(hash)
-      mutation.mutator(notify_opts, invalidate_current_branch)({ "git", "checkout", hash }, {
+      change("local", { "git", "checkout", hash }, {
         success_label = "Checked out " .. hash,
         failed_label = "Failed to checkout: ",
       })
@@ -208,7 +200,7 @@ local function choose_commit(title, title_hl, on_confirm)
       return
     end
 
-    utils.menu_picker(commits, function(item)
+    pickers.menu_picker(commits, function(item)
       on_confirm(item._hash)
     end, {
       title = { { title, title_hl } },
@@ -223,8 +215,7 @@ function M.git_cherry_pick()
 end
 
 function M.git_cherry_pick_abort()
-  exec_async({ "git", "cherry-pick", "--abort" }, {
-    notify = notify_opts,
+  change("local", { "git", "cherry-pick", "--abort" }, {
     success_label = "Cherry-pick aborted",
     failed_label = "Failed to abort cherry-pick: ",
   })
@@ -240,15 +231,14 @@ function M.get_current_file_history()
 end
 
 function M.git_stash_push()
-  exec_async({ "git", "stash", "push", "-u" }, {
-    notify = notify_opts,
+  change("local", { "git", "stash", "push", "-u" }, {
     success_label = "Stash pushed successful",
     failed_label = "Stash push failed",
   })
 end
 
 function M.git_status()
-  exec_async({ "git", "status", "--short" }, {
+  exec.exec_async({ "git", "status", "--short" }, {
     notify = notify_opts,
     success_label = "Git status:",
     failed_label = "Failed to get status: ",
@@ -257,8 +247,7 @@ end
 
 function M.git_stash_apply()
   stash_picker("Apply stash", function(item)
-    exec_async({ "git", "stash", "apply", item.ref }, {
-      notify = notify_opts,
+    change("local", { "git", "stash", "apply", item.ref }, {
       success_label = "Stash applied: " .. item.ref,
       failed_label = "Failed to apply stash: ",
     })
@@ -267,7 +256,8 @@ end
 
 function M.git_stash_drop()
   stash_picker("Drop stash", function(item)
-    mutation.mutator(notify_opts, M.git_stash_drop)({ "git", "stash", "drop", item.ref }, {
+    change("local", { "git", "stash", "drop", item.ref }, {
+      after = M.git_stash_drop,
       success_label = "Stash dropped: " .. item.ref,
       failed_label = "Failed to drop stash: ",
     })
@@ -289,8 +279,7 @@ end
 
 function M.git_reset_soft()
   choose_commit(" Reset --soft", "DiagnosticWarn", function(hash)
-    exec_async({ "git", "reset", "--soft", hash }, {
-      notify = notify_opts,
+    change("local", { "git", "reset", "--soft", hash }, {
       success_label = "Soft reset to " .. hash .. " successful",
       failed_label = "Soft reset failed: ",
     })
@@ -298,33 +287,28 @@ function M.git_reset_soft()
 end
 
 function M.git_restore_staged()
-  exec_async({ "git", "restore", "--staged", "." }, {
-    notify = notify_opts,
+  change("local", { "git", "restore", "--staged", "." }, {
     success_label = "Restored successful",
     failed_label = "Restore failed",
   })
 end
 
 function M.git_restore_all()
-  utils.confirm_dangerous(" 󰅝 git clean -f + checkout ?", function()
-    exec_async({ "git", "clean", "-f" }, {
-      notify = notify_opts,
-      suppress_notify = true,
-      failed_label = "Failed to clean: ",
-      on_success = function()
-        exec_async({ "git", "checkout", "." }, {
-          notify = notify_opts,
-          success_label = "Git cleaned",
-          failed_label = "Failed to checkout: ",
-        })
-      end,
-    })
-  end)
+  change("local", { "git", "clean", "-f" }, {
+    confirm = " 󰅝 git clean -f + checkout ?",
+    quiet = true,
+    failed_label = "Failed to clean: ",
+    after = function()
+      change("local", { "git", "checkout", "." }, {
+        success_label = "Git cleaned",
+        failed_label = "Failed to checkout: ",
+      })
+    end,
+  })
 end
 
 function M.git_pull()
-  exec_async({ "git", "pull" }, {
-    notify = notify_opts,
+  change("local", { "git", "pull" }, {
     info_label = "Pulling...",
     success_label = "Pull successful",
     failed_label = "Pull failed: ",
@@ -332,15 +316,14 @@ function M.git_pull()
 end
 
 function M.git_push(force)
-  fetch_current_branch(function(branch)
+  context.branch(function(branch)
     local push_args = { "git", "push" }
 
     if force then
       table.insert(push_args, "--force-with-lease")
     end
 
-    exec_async(push_args, {
-      notify = notify_opts,
+    change("remote", push_args, {
       info_label = "Pushing to: " .. branch .. "...",
       success_label = "Pushed to: " .. branch,
       failed_label = "Failed to push: ",
@@ -349,7 +332,7 @@ function M.git_push(force)
 end
 
 function M.git_commit(amend)
-  fetch_current_branch(function(branch)
+  context.branch(function(branch)
     local function on_input(msg)
       if msg and msg ~= "" then
         vim.schedule(function()
@@ -364,8 +347,7 @@ function M.git_commit(amend)
           table.insert(commit_args, "-m")
           table.insert(commit_args, msg)
 
-          exec_async(commit_args, {
-            notify = notify_opts,
+          change("local", commit_args, {
             info_label = "Committing...",
             success_label = "Committed successfully",
             failed_label = "Commit failed: ",
@@ -403,8 +385,7 @@ function M.git_diff_branch()
 end
 
 function M.git_fetch()
-  exec_async({ "git", "fetch", "--prune" }, {
-    notify = notify_opts,
+  change("local", { "git", "fetch", "--prune" }, {
     info_label = "Fetching (prune)...",
     success_label = "Fetched and pruned remote-tracking refs",
     failed_label = "Fetch failed: ",
@@ -416,8 +397,7 @@ function M.git_merge_branch()
     title = "  Merge branch ",
     exclude_current = true,
     on_confirm = function(branch)
-      exec_async({ "git", "merge", branch }, {
-        notify = notify_opts,
+      change("local", { "git", "merge", branch }, {
         info_label = "Merging " .. branch .. "...",
         success_label = "Merged " .. branch,
         failed_label = "Merge failed (resolve conflicts): ",
@@ -436,7 +416,7 @@ function M.git_blame()
 
   local line = vim.fn.line(".")
 
-  utils.run({ "git", "blame", "-L", line .. "," .. line, "--", file }, {}, function(res)
+  exec.run({ "git", "blame", "-L", line .. "," .. line, "--", file }, {}, function(res)
     if res.code ~= 0 then
       vim.notify("Blame failed: " .. (res.stderr or "unknown error"), vim.log.levels.ERROR, notify_opts)
       return
@@ -452,27 +432,15 @@ function M.git_log()
       return
     end
 
-    snacks.picker.pick({
-      finder = function()
-        return commits
-      end,
+    pickers.menu_picker(commits, function(item)
+      pickers.action_menu(COMMIT_ACTIONS, item._hash, nil, {
+        title = "  Commit " .. item._hash,
+        height = 0.4,
+      })
+    end, {
+      title = { { "  Commit log ", "DiagnosticInfo" } },
+      width = 0.8,
       format = format_commit,
-      layout = custom_layout({
-        title = { { "  Commit log ", "DiagnosticInfo" } },
-        width = 0.8,
-      }),
-      confirm = function(picker, item)
-        picker:close()
-
-        if item and item._hash then
-          vim.schedule(function()
-            utils.action_menu(COMMIT_ACTIONS, item._hash, nil, {
-              title = "  Commit " .. item._hash,
-              height = 0.4,
-            })
-          end)
-        end
-      end,
     })
   end)
 end

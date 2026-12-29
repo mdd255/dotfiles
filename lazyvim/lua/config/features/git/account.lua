@@ -1,9 +1,7 @@
 -- gh accounts: cached logins, matching the gh login to git user.name, and account switching.
-local utils = require("config.utils")
-local exec_async = utils.exec_async
-local custom_layout = utils.custom_layout
+local exec = require("config.utils.exec")
+local pickers = require("config.utils.picker")
 local cache = require("config.cache")
-local snacks = require("snacks")
 local shared = require("config.features.git.utils")
 local notify_opts = shared.notify_opts
 local GH_TTL_MS = shared.GH_TTL_MS
@@ -14,7 +12,7 @@ local gh_accounts = cache.resource({
   name = "gh.accounts",
   ttl = GH_TTL_MS,
   fetch = function(callback)
-    utils.run({ "gh", "auth", "status" }, {}, function(result)
+    exec.run({ "gh", "auth", "status" }, {}, function(result)
       if result.code ~= 0 then
         vim.notify(
           "Failed to get GitHub accounts: " .. (result.stderr or "unknown error"),
@@ -54,7 +52,7 @@ local current_login = cache.resource({
   ttl = GH_TTL_MS,
   account = true,
   fetch = function(callback)
-    utils.run({ "gh", "api", "user", "-q", ".login" }, {}, function(result)
+    exec.run({ "gh", "api", "user", "-q", ".login" }, {}, function(result)
       -- nil on failure so the short negative TTL applies instead of caching "" for GH_TTL_MS
       local login = result.code == 0 and (result.stdout or ""):gsub("%s+", "") or nil
       callback(login)
@@ -65,7 +63,7 @@ local current_login = cache.resource({
 local fetch_current_login = current_login.get
 
 function M.ensure_gh_account(callback)
-  utils.run({ "git", "config", "user.name" }, { text = true }, function(git_result)
+  exec.run({ "git", "config", "user.name" }, { text = true }, function(git_result)
     if git_result.code ~= 0 then
       callback()
       return
@@ -78,7 +76,7 @@ function M.ensure_gh_account(callback)
       return
     end
 
-    utils.run({ "gh", "api", "user", "-q", ".login" }, { text = true }, function(gh_result)
+    exec.run({ "gh", "api", "user", "-q", ".login" }, { text = true }, function(gh_result)
       if gh_result.code ~= 0 then
         Snacks.notify(
           "gh auth check failed, skipping account switch: " .. vim.trim(gh_result.stderr or ""),
@@ -95,7 +93,7 @@ function M.ensure_gh_account(callback)
         return
       end
 
-      utils.run({ "gh", "auth", "switch", "--user", git_user }, { text = true }, function(switch_result)
+      exec.run({ "gh", "auth", "switch", "--user", git_user }, { text = true }, function(switch_result)
         if switch_result.code ~= 0 then
           Snacks.notify(
             string.format("gh switch failed: '%s' not found", git_user),
@@ -107,7 +105,7 @@ function M.ensure_gh_account(callback)
 
         -- gh auth switch can exit 0 without changing who API calls use
         -- (e.g. GH_TOKEN/GITHUB_TOKEN env var pins the account) so verify.
-        utils.run({ "gh", "api", "user", "-q", ".login" }, { text = true }, function(verify_result)
+        exec.run({ "gh", "api", "user", "-q", ".login" }, { text = true }, function(verify_result)
           local verified_user = vim.trim(verify_result.stdout or "")
 
           if verify_result.code == 0 and verified_user == git_user then
@@ -130,6 +128,24 @@ function M.ensure_gh_account(callback)
           callback()
         end)
       end)
+    end)
+  end)
+end
+
+--- Run `callback` only if gh already is the repo's git user (or none is set). Never switches.
+function M.when_matching(callback)
+  exec.run({ "git", "config", "user.name" }, { text = true }, function(git_result)
+    local git_user = git_result.code == 0 and vim.trim(git_result.stdout or "") or ""
+
+    if git_user == "" then
+      callback()
+      return
+    end
+
+    fetch_current_login(function(login)
+      if login == git_user then
+        callback()
+      end
     end)
   end)
 end
@@ -163,32 +179,17 @@ function M.switch_account()
         table.insert(items, { text = account })
       end
 
-      snacks.picker.pick({
-        finder = function()
-          return items
-        end,
-        format = function(item, _)
-          return { { item.text, "Function" } }
-        end,
-        layout = custom_layout({
-          title = { { "  GH Account (" .. current_login .. ") ", "DiagnosticWarn" } },
-          width = 0.3,
-        }),
-        confirm = function(picker, item)
-          picker:close()
-
-          if not item then
-            return
-          end
-
-          exec_async({ "gh", "auth", "switch", "-u", item.text }, {
-            notify = notify_opts,
-            info_label = "Switching to " .. item.text .. "...",
-            success_label = "Switched to " .. item.text,
-            failed_label = "Failed to switch account: ",
-            on_success = cache.drop_account,
-          })
-        end,
+      pickers.menu_picker(items, function(item)
+        exec.exec_async({ "gh", "auth", "switch", "-u", item.text }, {
+          notify = notify_opts,
+          info_label = "Switching to " .. item.text .. "...",
+          success_label = "Switched to " .. item.text,
+          failed_label = "Failed to switch account: ",
+          on_success = cache.drop_account,
+        })
+      end, {
+        title = { { "  GH Account (" .. current_login .. ") ", "DiagnosticWarn" } },
+        width = 0.3,
       })
     end)
   end)

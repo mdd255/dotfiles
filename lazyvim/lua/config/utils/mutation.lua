@@ -1,4 +1,5 @@
-local utils = require("config.utils")
+local exec = require("config.utils.exec")
+local input = require("config.utils.input")
 
 local M = {}
 
@@ -33,6 +34,8 @@ end
 ---@field info? fun(item: any, answer?: any): string
 ---@field confirm? fun(items: any[]): string prompt; set for dangerous mutations
 ---@field ask? fun(item: any, reply: fun(answer?: any)) input needed per item; reply(nil) skips it
+---@field quiet? boolean report failures only
+---@field cwd? string
 
 --- Confirm if dangerous, run on every item, then call `changed` once for the batch.
 ---@param mutation Mutation
@@ -42,13 +45,15 @@ function M.apply(mutation, items)
     local on_success, on_failure = once_after(#items, mutation.changed)
 
     local function send(item, answer)
-      utils.exec_async(mutation.command(item, answer), {
+      exec.exec_async(mutation.command(item, answer), {
         notify = mutation.notify,
         info_label = mutation.info and mutation.info(item, answer),
         success_label = mutation.success(item, answer),
         failed_label = mutation.failed(item, answer),
         on_success = on_success,
         on_failure = on_failure,
+        suppress_notify = mutation.quiet,
+        cwd = mutation.cwd,
       })
     end
 
@@ -83,7 +88,7 @@ function M.apply(mutation, items)
   end
 
   if mutation.confirm then
-    utils.confirm_dangerous(mutation.confirm(items), run)
+    input.confirm_dangerous(mutation.confirm(items), run)
   else
     run()
   end
@@ -92,12 +97,14 @@ end
 --- Single-command mutations that share one refresh.
 ---@param notify table vim.notify opts
 ---@param changed fun()
----@return fun(cmd: string[], words: table) run words: success_label, failed_label, info_label?, confirm?
+---@return fun(cmd: string[], words: table) run words: success_label, failed_label, info_label?, confirm?, quiet?, cwd?
 function M.mutator(notify, changed)
   return function(cmd, words)
     M.apply({
       notify = notify,
       changed = changed,
+      quiet = words.quiet,
+      cwd = words.cwd,
       confirm = words.confirm and function()
         return words.confirm
       end,

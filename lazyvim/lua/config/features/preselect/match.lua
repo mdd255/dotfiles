@@ -1,5 +1,5 @@
 -- Visual mode actions on a selection: add a cursor at other matches, and wrap.
-local utils = require("config.utils")
+local keymap = require("config.utils.keymap")
 local positions = require("config.features.preselect.text")
 
 local M = {}
@@ -87,7 +87,7 @@ local function add_cursors(all)
   return function()
     -- only a selection inside one line has matches to add; otherwise zf, zz and friends stay
     if vim.fn.mode() ~= "v" or vim.fn.line("v") ~= vim.fn.line(".") then
-      return utils.feed(utils.typed_count() .. key)
+      return keymap.feed(keymap.typed_count() .. key)
     end
 
     -- multicursor.nvim cannot replay cursors that a macro added: stop the macro instead
@@ -95,7 +95,7 @@ local function add_cursors(all)
       while vim.fn.getchar(0) ~= 0 do
       end
 
-      utils.feed("<Esc>")
+      keymap.feed("<Esc>")
       return vim.notify("Macros cannot add cursors", vim.log.levels.WARN, { title = "Selection" })
     end
 
@@ -146,7 +146,7 @@ end
 
 -- drop every selection, leaving its cursor on the `edge` end ("from" or "to"), then type there
 local function insert_around(edge, key)
-  local count = utils.typed_count()
+  local count = keymap.typed_count()
 
   require("multicursor-nvim").action(function(ctx)
     ctx:forEachCursor(function(cursor)
@@ -158,11 +158,11 @@ local function insert_around(edge, key)
   end)
 
   -- typed for the main cursor, so multicursor.nvim replays the insert on the others
-  utils.feed(count .. key)
+  keymap.feed(count .. key)
 end
 
 function M.setup()
-  utils.map({
+  keymap.map({
     { "z", add_cursors(false), { nowait = true, desc = "Add cursor at next match" } },
     { "Z", add_cursors(true), { nowait = true, desc = "Add cursors at all matches" } },
     { "S", wrap, { expr = true, desc = "Wrap selection" } },
@@ -183,7 +183,7 @@ function M.setup()
 
     layer({ "n", "x" }, "<Esc>", function()
       if vim.fn.mode() ~= "n" then
-        utils.feed("<Esc>")
+        keymap.feed("<Esc>")
       end
 
       mc.clearCursors()

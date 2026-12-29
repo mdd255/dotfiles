@@ -1,5 +1,5 @@
 ---@diagnostic disable: undefined-global
-local map = require("config.utils").map
+local map = require("config.utils.keymap").map
 local git = require("config.features.git")
 local gh_actions = require("config.features.git.actions")
 

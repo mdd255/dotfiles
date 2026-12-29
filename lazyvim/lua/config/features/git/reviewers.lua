@@ -1,5 +1,6 @@
 -- PR reviewers: repo collaborators and the multi-select picker.
-local utils = require("config.utils")
+local exec = require("config.utils.exec")
+local pickers = require("config.utils.picker")
 local cache = require("config.cache")
 local shared = require("config.features.git.utils")
 local notify_opts = shared.notify_opts
@@ -13,7 +14,7 @@ local repo_name = cache.resource({
   repo = true,
   account = true,
   fetch = function(callback, root)
-    utils.run(
+    exec.run(
       { "gh", "repo", "view", "--json", "nameWithOwner", "-q", ".nameWithOwner" },
       { cwd = root },
       function(result)
@@ -45,7 +46,7 @@ local collaborators = cache.resource({
         return
       end
 
-      utils.run({ "gh", "api", "repos/" .. repo .. "/collaborators", "--jq", ".[].login" }, {}, function(collab_result)
+      exec.run({ "gh", "api", "repos/" .. repo .. "/collaborators", "--jq", ".[].login" }, {}, function(collab_result)
         if collab_result.code ~= 0 then
           -- 403 = no push access; collaborators list unavailable, not an error
           if (collab_result.stderr or ""):find("HTTP 403", 1, true) then
@@ -91,7 +92,7 @@ function M.select(title, callback)
       return
     end
 
-    utils.menu_picker(items, function(selected)
+    pickers.menu_picker(items, function(selected)
       local reviewers = {}
 
       for _, sel in ipairs(selected) do

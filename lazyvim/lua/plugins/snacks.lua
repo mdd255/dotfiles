@@ -1,10 +1,11 @@
 local logo = require("config.logo")
-local utils = require("config.utils")
+local layout = require("config.utils.layout")
+local keymap = require("config.utils.keymap")
 
 -- resolved on every picker open, so sizes follow the current UI dimensions
 local function custom_layout(opts)
   return function()
-    return utils.custom_layout(opts)
+    return layout.custom_layout(opts)
   end
 end
 
@@ -425,7 +426,7 @@ return {
     local findConfigFileCmd = "<cmd>lua Snacks.picker.files({ cwd = vim.fn.stdpath('config') })<Cr>"
 
     -- finder keys
-    utils.map({
+    keymap.map({
       { "ff", "<cmd>lua Snacks.picker.files()<Cr>", { desc = "Find files" } },
       { "fi", "<cmd>lua Snacks.picker.icons()<Cr>", { desc = "Find icons" } },
       { "fb", "<cmd>lua Snacks.picker.buffers()<Cr>", { desc = "Find buffers" } },
@@ -458,7 +459,7 @@ return {
     require("config.features.scratchpad").setup(snacks_augroup)
 
     -- misc keymaps
-    utils.map({
+    keymap.map({
       { "<C-Cr>", "<cmd>lua Snacks.terminal()<Cr>", { desc = "Toggle terminal", modes = { "n", "i", "t" } } },
       { "-", "<cmd>lua Snacks.picker.explorer()<Cr>", { desc = "Toggle explorer" } },
       { "/", "<cmd>lua Snacks.picker.lines()<Cr>", { desc = "Grep current buffer" } },

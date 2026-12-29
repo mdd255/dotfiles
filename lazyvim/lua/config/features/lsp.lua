@@ -1,5 +1,6 @@
-local utils = require("config.utils")
-local HL = utils.HL
+local input = require("config.utils.input")
+local pickers = require("config.utils.picker")
+local HL = input.HL
 local M = {}
 
 local notify_opts = { title = "󰼷 LSP" }
@@ -64,8 +65,8 @@ function M.lsp_clients()
     })
   end
 
-  utils.menu_picker(items, function(selected)
-    utils.action_menu(LSP_ACTIONS, selected, run_lsp_action, { height = 0.25 })
+  pickers.menu_picker(items, function(selected)
+    pickers.action_menu(LSP_ACTIONS, selected, run_lsp_action, { height = 0.25 })
   end, {
     format = function(item, _)
       local name_col = string.format("%-20s", item.name)

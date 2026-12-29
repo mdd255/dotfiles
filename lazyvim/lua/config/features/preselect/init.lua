@@ -1,8 +1,8 @@
 -- Helix-style "select, then act". w/b/l/L highlight text while Neovim stays in
 -- Normal mode; c/y/d/p/z/S act on it, any other command drops it.
-local utils = require("config.utils")
+local keymap = require("config.utils.keymap")
 local positions = require("config.features.preselect.text")
-local map, feed, typed_count, before, line_at = utils.map, utils.feed, utils.typed_count, positions.before, positions.line_at
+local map, feed, typed_count, before, line_at = keymap.map, keymap.feed, keymap.typed_count, positions.before, positions.line_at
 
 local M = {}
 

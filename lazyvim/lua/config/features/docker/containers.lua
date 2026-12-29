@@ -1,9 +1,12 @@
-local utils = require("config.utils")
-local exec_async = utils.exec_async
-local term_cmd = utils.term_cmd
-local parse_json_lines = utils.parse_json_lines
-local HL = utils.HL
-local custom_input = utils.custom_input
+local exec = require("config.utils.exec")
+local editor = require("config.utils.editor")
+local pickers = require("config.utils.picker")
+local input = require("config.utils.input")
+local exec_async = exec.exec_async
+local term_cmd = editor.term_cmd
+local parse_json_lines = pickers.parse_json_lines
+local HL = input.HL
+local custom_input = input.custom_input
 local mutation = require("config.utils.mutation")
 local cache = require("config.cache")
 local docker_logic = require("config.features.docker.utils")
@@ -85,7 +88,7 @@ local CONTAINER_ACTIONS = {
     hl = HL.ok,
     run = function(containers)
       for _, c in ipairs(containers) do
-        term_cmd("docker exec -it " .. vim.fn.shellescape(c.Names) .. " sh")
+        term_cmd({ "docker", "exec", "-it", c.Names, "sh" })
       end
     end,
   },
@@ -94,7 +97,7 @@ local CONTAINER_ACTIONS = {
     hl = HL.info,
     run = function(containers)
       for _, c in ipairs(containers) do
-        term_cmd("docker logs -f --tail=100 " .. vim.fn.shellescape(c.Names))
+        term_cmd({ "docker", "logs", "-f", "--tail=100", c.Names })
       end
     end,
   },
@@ -103,10 +106,10 @@ local CONTAINER_ACTIONS = {
     hl = HL.info,
     run = function(containers)
       local names = vim.tbl_map(function(c)
-        return vim.fn.shellescape(c.Names)
+        return c.Names
       end, containers)
 
-      term_cmd("docker stats " .. table.concat(names, " "))
+      term_cmd(vim.list_extend({ "docker", "stats" }, names))
     end,
   },
   { text = " stop", hl = HL.warn, run = container_command("stop", { "stop" }, "Stopping", "Stopped") },
@@ -133,7 +136,7 @@ local CONTAINER_ACTIONS = {
     hl = HL.info,
     run = function(containers)
       for _, c in ipairs(containers) do
-        term_cmd("docker inspect " .. vim.fn.shellescape(c.Names) .. " | less")
+        term_cmd({ "docker", "inspect", c.Names }, { pager = "less" })
       end
     end,
   },
@@ -154,7 +157,7 @@ local CONTAINER_ACTIONS = {
 local function fetch_containers_raw(filter_args, callback)
   local cmd = vim.list_extend({ "docker", "ps", "--format", "{{json .}}" }, filter_args)
 
-  utils.system_async(cmd, notify_opts, "Failed to list containers", parse_json_lines)(callback)
+  exec.system_async(cmd, notify_opts, "Failed to list containers", parse_json_lines)(callback)
 end
 
 containers = cache.resource({
@@ -181,7 +184,7 @@ local function container_preview(c)
   }, "\n")
 end
 
-open_container_picker = utils.cached_picker({
+open_container_picker = pickers.cached_picker({
   name = "containers",
   notify = notify_opts,
   resource = containers,
@@ -235,7 +238,7 @@ open_container_picker = utils.cached_picker({
     }
   end,
   on_confirm = function(selected)
-    utils.action_menu(CONTAINER_ACTIONS, selected, nil, { height = 0.5 })
+    pickers.action_menu(CONTAINER_ACTIONS, selected, nil, { height = 0.5 })
   end,
 })
 

@@ -1,5 +1,5 @@
 ---@diagnostic disable: undefined-global
-local utils = require("config.utils")
+local forms = require("config.utils.form")
 
 local M = {}
 
@@ -79,7 +79,7 @@ function M.open(visual)
     end
   end
 
-  utils.form({
+  forms.form({
     title = " \u{f002} Substitute ",
     submit_label = "replace",
     fields = {

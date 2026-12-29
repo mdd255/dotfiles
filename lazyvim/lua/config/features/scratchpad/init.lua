@@ -1,6 +1,6 @@
 ---@diagnostic disable: undefined-global
 -- <C-Cr> in a claudecode terminal opens a scratch float; <C-Cr> again pastes it back.
-local utils = require("config.utils")
+local keymap = require("config.utils.keymap")
 
 local M = {}
 
@@ -10,7 +10,7 @@ function M.setup(group)
     group = group,
     pattern = "claudecode",
     callback = function(ev)
-      utils.map("<C-Cr>", function()
+      keymap.map("<C-Cr>", function()
         Snacks.scratch()
 
         vim.schedule(function()
@@ -31,9 +31,9 @@ function M.setup(group)
           end
 
           local map_opts = { buffer = buf, nowait = true }
-          utils.map("<C-Cr>", accept_scratch, vim.tbl_extend("force", map_opts, { modes = { "i", "n" } }))
+          keymap.map("<C-Cr>", accept_scratch, vim.tbl_extend("force", map_opts, { modes = { "i", "n" } }))
 
-          utils.map("<Leader>q", function()
+          keymap.map("<Leader>q", function()
             vim.cmd("close")
           end, vim.tbl_extend("force", map_opts, { modes = "n" }))
         end)

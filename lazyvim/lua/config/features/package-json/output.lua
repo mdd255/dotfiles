@@ -1,7 +1,8 @@
 -- Runs a command and shows its output in a popup.
 
-local utils = require("config.utils")
-local flex_picker_size = utils.flex_picker_size
+local layout = require("config.utils.layout")
+local exec = require("config.utils.exec")
+local flex_picker_size = layout.flex_picker_size
 local snacks = require("snacks")
 
 local packages_logic = require("config.features.package-json.utils")
@@ -60,7 +61,7 @@ local function run_with_output(root, cmd, title, label)
     title = notify_opts.title,
   })
 
-  utils.run(cmd, { cwd = root, text = true }, function(res)
+  exec.run(cmd, { cwd = root, text = true }, function(res)
     local lines = {}
 
     for _, chunk in ipairs({ res.stdout, res.stderr }) do

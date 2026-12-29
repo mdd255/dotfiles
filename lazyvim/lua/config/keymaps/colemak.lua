@@ -1,6 +1,6 @@
 ---@diagnostic disable: undefined-global
-local utils = require("config.utils")
-local map = utils.map
+local keymap = require("config.utils.keymap")
+local map = keymap.map
 
 -- Colemak-specific keymaps
 map({

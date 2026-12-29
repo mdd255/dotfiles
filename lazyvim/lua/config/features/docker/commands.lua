@@ -1,8 +1,12 @@
-local utils = require("config.utils")
-local exec_async = utils.exec_async
-local term_cmd = utils.term_cmd
-local HL = utils.HL
-local custom_input = utils.custom_input
+local exec = require("config.utils.exec")
+local editor = require("config.utils.editor")
+local input = require("config.utils.input")
+local forms = require("config.utils.form")
+local pickers = require("config.utils.picker")
+local exec_async = exec.exec_async
+local term_cmd = editor.term_cmd
+local HL = input.HL
+local custom_input = input.custom_input
 local docker_logic = require("config.features.docker.utils")
 local notify_opts = docker_logic.notify_opts
 local M = {}
@@ -10,7 +14,7 @@ local M = {}
 function M.docker_build()
   local default_tag = vim.fn.fnamemodify(vim.fn.getcwd(), ":t")
 
-  utils.form({
+  forms.form({
     title = "   Docker build ",
     submit_label = "build",
     fields = {
@@ -32,7 +36,7 @@ function M.docker_build()
       },
     },
     on_submit = function(d)
-      term_cmd("docker build -t " .. vim.fn.shellescape(d.tag) .. " -f " .. vim.fn.shellescape(d.dockerfile) .. " .")
+      term_cmd({ "docker", "build", "-t", d.tag, "-f", d.dockerfile, "." })
     end,
   })
 end
@@ -52,7 +56,7 @@ local COMPOSE_DOWN_OPTIONS = {
 }
 
 local function show_compose_picker(title, options, on_select)
-  utils.menu_picker(options, on_select, { title = title, width = 0.3, height = 0.25 })
+  pickers.menu_picker(options, on_select, { title = title, width = 0.3, height = 0.25 })
 end
 
 function M.docker_compose_up()
@@ -68,7 +72,7 @@ function M.docker_compose_up()
         failed_label = "Compose up failed: ",
       })
     else
-      term_cmd("docker compose up " .. table.concat(opt.args, " "))
+      term_cmd(base_args)
     end
   end)
 end
@@ -87,7 +91,7 @@ function M.docker_compose_down()
 end
 
 function M.docker_compose_logs()
-  term_cmd("docker compose logs -f --tail=100")
+  term_cmd({ "docker", "compose", "logs", "-f", "--tail=100" })
 end
 
 local PRUNE_OPTIONS = {
@@ -100,9 +104,9 @@ local PRUNE_OPTIONS = {
 }
 
 function M.docker_prune()
-  utils.menu_picker(PRUNE_OPTIONS, function(item)
-    utils.confirm_dangerous(" 󰧧 Prune " .. item.text .. "?", function()
-      term_cmd("docker " .. table.concat(item.args, " "))
+  pickers.menu_picker(PRUNE_OPTIONS, function(item)
+    input.confirm_dangerous(" 󰧧 Prune " .. item.text .. "?", function()
+      term_cmd(vim.list_extend({ "docker" }, item.args))
     end)
   end, { title = "   Prune ", height = 0.4 })
 end
@@ -112,7 +116,7 @@ function M.docker_pull()
     if not ref or ref == "" then
       return
     end
-    term_cmd("docker pull " .. vim.fn.shellescape(ref))
+    term_cmd({ "docker", "pull", ref })
   end)
 end
 

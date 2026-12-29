@@ -1,6 +1,6 @@
 ---@diagnostic disable: undefined-global
 local hackerrank = require("config.features.hackerrank")
-local map = require("config.utils").map
+local map = require("config.utils.keymap").map
 
 hackerrank.command()
 

@@ -1,5 +1,5 @@
-local utils = require("config.utils")
-local exec_async = utils.exec_async
+local pickers = require("config.utils.picker")
+local mutation = require("config.utils.mutation")
 
 local packages_logic = require("config.features.package-json.utils")
 local project = require("config.features.package-json.project")
@@ -71,15 +71,15 @@ local function run_package_action(action_key, packages, root, pm)
 
     local verb = action_key == "uninstall" and "Uninstalling" or "Updating"
 
-    exec_async(packages_logic.mutate_cmd(pm, action_key, names), {
-      notify = notify_opts,
+    local reopen = function()
+      open_packages_picker(root)
+    end
+
+    mutation.mutator(notify_opts, reopen)(packages_logic.mutate_cmd(pm, action_key, names), {
       info_label = verb .. " " .. table.concat(names, ", ") .. "...",
       success_label = action_key .. " done: " .. table.concat(names, ", "),
       failed_label = "Failed to " .. action_key .. ": ",
       cwd = root,
-      on_success = function()
-        open_packages_picker(root)
-      end,
     })
   end
 end
@@ -113,8 +113,8 @@ open_packages_picker = function(root)
     p.preview = { text = package_preview(p), ft = "yaml" }
   end
 
-  utils.menu_picker(items, function(selected)
-    utils.action_menu(PACKAGE_ACTIONS, selected, function(key, packages)
+  pickers.menu_picker(items, function(selected)
+    pickers.action_menu(PACKAGE_ACTIONS, selected, function(key, packages)
       run_package_action(key, packages, root, pm)
     end)
   end, {

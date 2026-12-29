@@ -42,6 +42,17 @@ local function menu_default_format(item)
   return { { item.text, item.hl or input.HL.text } }
 end
 
+-- the choice is handed on only once the picker is gone, so that it can open another
+local function close_then(picker, on_choice, choice)
+  picker:close()
+
+  if choice then
+    vim.schedule(function()
+      on_choice(choice)
+    end)
+  end
+end
+
 local function select_and_clear(picker)
   picker.list:select()
   vim.api.nvim_buf_set_lines(picker.input.win.buf, 0, -1, false, { "" })
@@ -58,13 +69,7 @@ local function multi_select(pick, on_choice)
 
   pick.confirm = function(picker)
     local selected = M.picker_selection(picker)
-    picker:close()
-
-    if #selected > 0 then
-      vim.schedule(function()
-        on_choice(selected)
-      end)
-    end
+    close_then(picker, on_choice, #selected > 0 and selected or nil)
   end
 
   return pick
@@ -74,16 +79,9 @@ end
 function M.menu_picker(items, on_confirm, opts)
   opts = opts or {}
 
-  local confirm = opts.confirm
-    or function(picker, item)
-      picker:close()
-
-      if item then
-        vim.schedule(function()
-          on_confirm(item)
-        end)
-      end
-    end
+  local confirm = opts.confirm or function(picker, item)
+    close_then(picker, on_confirm, item)
+  end
 
   local pick = {
     finder = opts.finder or function()
@@ -202,13 +200,7 @@ function M.cached_picker(spec)
         },
         win = { input = { keys = keys } },
         confirm = function(picker, item)
-          picker:close()
-
-          if item then
-            vim.schedule(function()
-              spec.on_confirm(item)
-            end)
-          end
+          close_then(picker, spec.on_confirm, item)
         end,
       }
 

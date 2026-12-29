@@ -1,9 +1,13 @@
-local utils = require("config.utils")
+local exec = require("config.utils.exec")
+local editor = require("config.utils.editor")
+local input = require("config.utils.input")
+local pickers = require("config.utils.picker")
 local mutation = require("config.utils.mutation")
-local exec_async = utils.exec_async
-local term_cmd = utils.term_cmd
-local HL = utils.HL
-local custom_input = utils.custom_input
+local exec_async = exec.exec_async
+local term_cmd = editor.term_cmd
+local HL = input.HL
+local custom_input = input.custom_input
+local context = require("config.features.git.context")
 local M = {}
 
 local cache = require("config.cache")
@@ -38,8 +42,7 @@ local function safe_str(v)
 end
 
 local function fetch_runs(callback, root, filter)
-  local cmd = {
-    "gh",
+  local args = {
     "run",
     "list",
     "--limit",
@@ -49,12 +52,10 @@ local function fetch_runs(callback, root, filter)
   }
 
   if filter.status then
-    vim.list_extend(cmd, { "--status", filter.status })
+    vim.list_extend(args, { "--status", filter.status })
   end
 
-  utils.system_async(cmd, notify_opts, "Failed to list runs", function(out)
-    return utils.safe_json_decode(out, "Failed to parse run list", notify_opts)
-  end, { cwd = root })(callback)
+  context.gh_json(args, "run list", root, callback)
 end
 
 local runs = cache.resource({
@@ -119,28 +120,28 @@ local RUN_ACTIONS = {
     text = " view log",
     hl = HL.info,
     run = function(run)
-      term_cmd("gh run view " .. vim.fn.shellescape(run.id) .. " --log 2>&1 | less -R")
+      term_cmd({ "gh", "run", "view", run.id, "--log" }, { pager = "less -R" })
     end,
   },
   {
     text = " view log (failed)",
     hl = HL.info,
     run = function(run)
-      term_cmd("gh run view " .. vim.fn.shellescape(run.id) .. " --log-failed 2>&1 | less -R")
+      term_cmd({ "gh", "run", "view", run.id, "--log-failed" }, { pager = "less -R" })
     end,
   },
   {
     text = " watch live",
     hl = HL.info,
     run = function(run)
-      term_cmd("gh run watch " .. vim.fn.shellescape(run.id))
+      term_cmd({ "gh", "run", "watch", run.id })
     end,
   },
   {
     text = "󰹪 view jobs",
     hl = HL.info,
     run = function(run)
-      term_cmd("gh run view " .. vim.fn.shellescape(run.id) .. " 2>&1 | less")
+      term_cmd({ "gh", "run", "view", run.id }, { pager = "less" })
     end,
   },
   {
@@ -207,7 +208,7 @@ local RUN_ACTIONS = {
   },
 }
 
-local open_actions_picker = utils.cached_picker({
+local open_actions_picker = pickers.cached_picker({
   name = "runs",
   notify = notify_opts,
   resource = runs,
@@ -251,16 +252,14 @@ local open_actions_picker = utils.cached_picker({
     local id = tostring(run.databaseId)
     local ctx = vim.tbl_extend("force", run, { id = id, label = "#" .. id .. " (" .. (run.workflowName or "") .. ")" })
 
-    utils.action_menu(RUN_ACTIONS, ctx, nil, {
+    pickers.action_menu(RUN_ACTIONS, ctx, nil, {
       title = "  Action ",
       height = 0.55,
     })
   end,
 })
 
-function M.gh_actions_picker()
-  require("config.features.git.account").ensure_gh_account(open_actions_picker)
-end
+M.gh_actions_picker = context.as_account(open_actions_picker)
 
 local workflows = cache.resource({
   name = "gh.workflows",
@@ -268,16 +267,9 @@ local workflows = cache.resource({
   repo = true,
   account = true,
   fetch = function(callback, root)
-    utils.system_async(
-      { "gh", "workflow", "list", "--json", "name,id,state" },
-      notify_opts,
-      "Failed to list workflows",
-      function(out)
-        local data = utils.safe_json_decode(out, "Failed to parse workflow list", notify_opts)
-        return (data and #data > 0) and data or nil
-      end,
-      { cwd = root }
-    )(callback)
+    context.gh_json({ "workflow", "list", "--json", "name,id,state" }, "workflow list", root, function(data)
+      callback((data and #data > 0) and data or nil)
+    end)
   end,
 })
 
@@ -302,20 +294,20 @@ local function open_workflow_dispatch()
       })
     end
 
-    utils.menu_picker(items, function(item)
+    pickers.menu_picker(items, function(item)
       -- ask the cwd repo, which `gh` runs in: the current buffer may belong to another one
-      local branch = vim.trim(vim.fn.system("git branch --show-current"))
+      context.branch(function(branch)
+        if branch == "" then
+          vim.notify("No branch checked out (detached HEAD)", vim.log.levels.WARN, notify_opts)
+          return
+        end
 
-      if branch == "" then
-        vim.notify("No branch checked out (detached HEAD)", vim.log.levels.WARN, notify_opts)
-        return
-      end
-
-      mutate_run({ "gh", "workflow", "run", item._id, "--ref", branch }, {
-        info_label = "Dispatching " .. item._name .. " on " .. branch .. "...",
-        success_label = "Triggered " .. item._name .. " on " .. branch,
-        failed_label = "Failed to dispatch workflow: ",
-      })
+        mutate_run({ "gh", "workflow", "run", item._id, "--ref", branch }, {
+          info_label = "Dispatching " .. item._name .. " on " .. branch .. "...",
+          success_label = "Triggered " .. item._name .. " on " .. branch,
+          failed_label = "Failed to dispatch workflow: ",
+        })
+      end)
     end, {
       title = "  Run workflow ",
       height = 0.4,
@@ -323,8 +315,6 @@ local function open_workflow_dispatch()
   end)
 end
 
-function M.gh_workflow_dispatch()
-  require("config.features.git.account").ensure_gh_account(open_workflow_dispatch)
-end
+M.gh_workflow_dispatch = context.as_account(open_workflow_dispatch)
 
 return M

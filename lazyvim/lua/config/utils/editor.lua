@@ -25,7 +25,25 @@ function M.create_macro(opts)
   vim.api.nvim_feedkeys(expr, "n", false)
 end
 
-function M.term_cmd(cmd)
+local function quote(arg)
+  -- plain words stay bare: readable as a tab title, and a command name can still be an alias
+  if arg:match("^[%w_./:=@,+-]+$") then
+    return arg
+  end
+
+  return vim.fn.shellescape(arg)
+end
+
+--- Run a command in a terminal in a new tab. Arguments reach the program as they are.
+---@param argv string[]
+---@param opts? { pager?: string } pipe all output into this
+function M.term_cmd(argv, opts)
+  local cmd = table.concat(vim.tbl_map(quote, argv), " ")
+
+  if opts and opts.pager then
+    cmd = cmd .. " 2>&1 | " .. opts.pager
+  end
+
   vim.cmd("tabnew")
   vim.cmd("LualineRenameTab " .. cmd)
   -- not `:terminal`, which expands % and # in the command, quoted or not

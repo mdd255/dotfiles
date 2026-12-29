@@ -1,4 +1,4 @@
-local utils = require("config.utils")
+local forms = require("config.utils.form")
 
 local packages_logic = require("config.features.package-json.utils")
 local project = require("config.features.package-json.project")
@@ -42,7 +42,7 @@ function M.pick_scripts()
   local order = history.script_order(root)
   packages_logic.sort_scripts(items, order)
 
-  utils.form({
+  forms.form({
     title = "   Run script · " .. pm .. " ",
     submit_label = "run",
     notify_title = notify_opts.title,

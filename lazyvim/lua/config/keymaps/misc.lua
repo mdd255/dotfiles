@@ -1,7 +1,8 @@
 ---@diagnostic disable: undefined-global
-local utils = require("config.utils")
-local map = utils.map
-local term_cmd = utils.term_cmd
+local keymap = require("config.utils.keymap")
+local editor = require("config.utils.editor")
+local map = keymap.map
+local term_cmd = editor.term_cmd
 
 local function copy_path(modifier)
   local filename = vim.fn.expand(modifier)
@@ -73,7 +74,7 @@ map({
         cmd = "claude-app"
       end
 
-      term_cmd(cmd)
+      term_cmd({ cmd })
 
       vim.schedule(function()
         vim.bo.filetype = "claudecode"

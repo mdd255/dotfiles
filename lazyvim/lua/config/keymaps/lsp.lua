@@ -1,6 +1,6 @@
 ---@diagnostic disable: undefined-global
-local utils = require("config.utils")
-local map = utils.map
+local keymap = require("config.utils.keymap")
+local map = keymap.map
 local lsp_functions = require("config.features.lsp")
 
 -- LSP clients picker

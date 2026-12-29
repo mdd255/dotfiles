@@ -116,11 +116,11 @@ vim.api.nvim_create_autocmd("FileType", {
   pattern = "typescript",
   callback = function()
     local function console_log()
-      local utils = require("config.utils")
+      local editor = require("config.utils.editor")
       local expr = "yeoconsole.log({<Esc>pa})<Esc>hh"
 
-      return utils.create_macro({
-        pre_fn = utils.move_to_start_of_word,
+      return editor.create_macro({
+        pre_fn = editor.move_to_start_of_word,
         expr = expr,
       })
     end

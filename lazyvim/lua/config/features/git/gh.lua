@@ -1,18 +1,21 @@
 -- GitHub CLI operations: PR picker and PR actions. Create PR, reviewers and accounts live next door.
-local utils = require("config.utils")
-local mutation = require("config.utils.mutation")
-local exec_async = utils.exec_async
-local custom_input = utils.custom_input
-local editor_input = utils.editor_input
-local HL = utils.HL
-local cache = require("config.cache")
+local exec = require("config.utils.exec")
+local input = require("config.utils.input")
+local editor = require("config.utils.editor")
+local pickers = require("config.utils.picker")
+local exec_async = exec.exec_async
+local custom_input = input.custom_input
+local editor_input = input.editor_input
+local HL = input.HL
+local prs = require("config.features.git.prs")
+local change = require("config.features.git.change")
 local pr_logic = require("config.features.git.pr")
 local shared = require("config.features.git.utils")
 local account = require("config.features.git.account")
+local context = require("config.features.git.context")
 local reviewers = require("config.features.git.reviewers")
 local pr_create = require("config.features.git.pr_create")
 local notify_opts = shared.notify_opts
-local invalidate_current_branch = shared.invalidate_current_branch
 
 local M = {}
 
@@ -23,43 +26,6 @@ local PR_FILTERS = {
   -- `gh pr list` only looks at open PRs unless told otherwise
   { name = "Closed", search = "is:closed is:unmerged", state = "all" },
 }
-
-local PR_TTL_MS = 5 * 60 * 1000 -- 5m
-
-local function fetch_prs(callback, root, filter)
-  local cmd = {
-    "gh",
-    "pr",
-    "list",
-    "--limit",
-    "50",
-    "--json",
-    "number,title,author,headRefName,baseRefName,isDraft,createdAt,updatedAt,reviewDecision,labels,url,body,additions,deletions,changedFiles,mergeable,mergeStateStatus,reviews,reviewRequests,comments",
-  }
-
-  if filter.search and filter.search ~= "" then
-    vim.list_extend(cmd, { "--search", filter.search })
-  end
-
-  if filter.state then
-    vim.list_extend(cmd, { "--state", filter.state })
-  end
-
-  utils.system_async(cmd, notify_opts, "Failed to list PRs", function(out)
-    return utils.safe_json_decode(out, "Failed to parse PR list", notify_opts)
-  end, { cwd = root })(callback)
-end
-
-local prs = cache.resource({
-  name = "gh.prs",
-  ttl = PR_TTL_MS,
-  repo = true,
-  account = true,
-  key = function(filter)
-    return filter.search
-  end,
-  fetch = fetch_prs,
-})
 
 local PR_STATE_HLS = {
   CLEAN = HL.ok,
@@ -75,14 +41,16 @@ local PR_REVIEW_HLS = {
   REVIEW_REQUIRED = HL.warn,
 }
 
-local mutate_pr = mutation.mutator(notify_opts, prs.drop)
+local function mutate_pr(cmd, words)
+  change("remote", cmd, words)
+end
 
 local PR_ACTIONS = {
   {
     text = "󰿄 Checkout",
     hl = HL.ok,
     run = function(pr)
-      mutation.mutator(notify_opts, invalidate_current_branch)({ "gh", "pr", "checkout", pr.id }, {
+      change("local", { "gh", "pr", "checkout", pr.id }, {
         info_label = "Checking out " .. pr.label .. "...",
         success_label = "Checked out: " .. pr.label,
         failed_label = "Failed to checkout: ",
@@ -112,12 +80,10 @@ local PR_ACTIONS = {
     text = " View diff",
     hl = HL.info,
     run = function(pr)
-      exec_async({ "gh", "pr", "checkout", pr.id }, {
-        notify = notify_opts,
-        suppress_notify = true,
+      change("local", { "gh", "pr", "checkout", pr.id }, {
+        quiet = true,
         failed_label = "Failed to checkout for diff: ",
-        on_success = function()
-          invalidate_current_branch()
+        after = function()
           vim.cmd("DiffviewOpen " .. pr.baseRefName .. "...HEAD")
         end,
       })
@@ -248,7 +214,7 @@ local PR_ACTIONS = {
     text = " View checks",
     hl = HL.info,
     run = function(pr)
-      utils.term_cmd("gh pr checks " .. pr.id .. " --watch")
+      editor.term_cmd({ "gh", "pr", "checks", pr.id, "--watch" })
     end,
   },
   {
@@ -301,7 +267,7 @@ local function show_pr_actions(pr_item)
     .. " repository(owner: $owner, name: $name) { pullRequest(number: $number) {"
     .. " reviewThreads(first: 100) { nodes { isResolved isOutdated } } } } }"
 
-  utils.run({
+  exec.run({
     "gh",
     "api",
     "graphql",
@@ -338,7 +304,7 @@ local function show_pr_actions(pr_item)
 
     local ctx = vim.tbl_extend("force", pr, { id = tostring(pr.number), label = "#" .. pr.number .. " " .. pr.title })
 
-    utils.action_menu(items, ctx, nil, {
+    pickers.action_menu(items, ctx, nil, {
       title = { { title, title_hl } },
       width = 0.8,
       height = 0.65,
@@ -348,7 +314,7 @@ local function show_pr_actions(pr_item)
   end)
 end
 
-local open_gh_pr = utils.cached_picker({
+local open_gh_pr = pickers.cached_picker({
   name = "PRs",
   notify = notify_opts,
   resource = prs,
@@ -383,24 +349,23 @@ local open_gh_pr = utils.cached_picker({
   on_confirm = show_pr_actions,
 })
 
-function M.gh_pr_picker()
-  account.ensure_gh_account(open_gh_pr)
-end
+M.gh_pr_picker = context.as_account(open_gh_pr)
 
 M.gh_switch_account = account.switch_account
 
-function M.create_pr()
-  account.ensure_gh_account(function()
-    pr_create.run(function()
-      prs.drop()
-      vim.schedule(open_gh_pr)
-    end)
+M.create_pr = context.as_account(function()
+  pr_create.run(function()
+    prs.drop()
+    vim.schedule(open_gh_pr)
   end)
-end
+end)
 
 function M.warm_gh_cache()
   account.warm_cache()
-  reviewers.collaborators.get(function() end)
+  -- collaborators fetched under another account would be cached as this repo's
+  account.when_matching(function()
+    reviewers.collaborators.get(function() end)
+  end)
 end
 
 return M

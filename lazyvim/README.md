@@ -71,18 +71,18 @@ t<key>                 # LSP commands (localleader is 't')
 
 ## Architecture Notes
 
-- **Namespaced modules**: a folder with `init.lua` re-exports its parts, so callers keep a single
-  `require` (`config.utils`, `config.features.git`). Name collisions assert at load.
+- **Feature modules**: `config/features/git/init.lua` re-exports its parts, so keymaps keep a single
+  `require`. Name collisions assert at load.
 - **Specs stay declarative**: plugin files hold opts and keys; logic lives in `config/` (e.g. `config/features/flash`).
-- **Helpers to reuse** (`config.utils`):
-  - `utils.map` / `utils.unmap` for keymaps (defaults: modes `n`+`x`, silent, noremap).
-  - `utils.run(cmd, opts, cb)` for `vim.system` with a scheduled callback.
-  - `utils.exec_async`, `utils.system_async` for notifying commands.
-  - `utils.notifier(title)` for per-feature notify opts.
-  - `utils.menu_picker`, `utils.action_menu(actions, ctx, handler, opts)` for pickers.
-  - `utils.form` for multi-field forms.
-  - `utils.feed`, `utils.typed_count` for handing keys on.
-  - `utils.line_at`, `utils.matches`, `utils.before`, `utils.read_char` for buffer positions and typed characters.
+- **Helpers to reuse** (require the module under `config/utils` that owns them):
+  - `keymap.map` / `keymap.unmap` for keymaps (defaults: modes `n`+`x`, silent, noremap);
+    `keymap.feed`, `keymap.typed_count` for handing keys on.
+  - `exec.run(cmd, opts, cb)` for `vim.system` with a scheduled callback; `exec.exec_async`,
+    `exec.system_async` for notifying commands.
+  - `editor.term_cmd(argv, opts)` to run a command in a terminal tab; arguments need no quoting.
+  - `picker.menu_picker`, `picker.action_menu(actions, ctx, handler, opts)` for pickers.
+  - `form.form` for multi-field forms.
+- **Git changes** go through `config.features.git.change`, which knows what each one makes stale.
 - **Lazy loading**: `config/features/package-json` loads on the first JS/TS/JSON buffer (see `autocmds.lua`).
 
 ---
