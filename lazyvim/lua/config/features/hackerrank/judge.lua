@@ -25,7 +25,12 @@ local function show(lines)
   vim.bo[output].modifiable = false
 
   if vim.fn.bufwinid(output) == -1 then
-    vim.api.nvim_open_win(output, false, { split = "below", win = -1, height = 15 })
+    local win = vim.api.nvim_open_win(output, false, { split = "below", win = -1, height = 15 })
+
+    -- a wrapped table stops being one
+    vim.wo[win][0].wrap = false
+    vim.wo[win][0].number = false
+    vim.wo[win][0].relativenumber = false
   end
 end
 
