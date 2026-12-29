@@ -3,13 +3,13 @@ local M = {}
 function M.run_cmd(pm, script, args)
   if args ~= "" then
     local s = vim.fn.shellescape(script)
-    local base = pm == "npm" and ("npm run " .. s) or pm == "yarn" and ("yarn " .. s) or ("pnpm run " .. s)
-    -- pnpm hands a literal "--" on to the script, npm needs it
-    local separator = pm == "pnpm" and " " or " -- "
+    local base = pm == "yarn" and ("yarn " .. s) or (pm .. " run " .. s)
+    -- pnpm and bun hand a literal "--" on to the script, npm needs it
+    local separator = (pm == "pnpm" or pm == "bun") and " " or " -- "
     return { "sh", "-c", base .. separator .. args }
   end
 
-  return pm == "npm" and { "npm", "run", script } or pm == "yarn" and { "yarn", script } or { "pnpm", "run", script }
+  return pm == "yarn" and { "yarn", script } or { pm, "run", script }
 end
 
 function M.mutate_cmd(pm, action, names)
@@ -17,6 +17,7 @@ function M.mutate_cmd(pm, action, names)
     npm = { uninstall = { "npm", "uninstall" }, update = { "npm", "update" } },
     yarn = { uninstall = { "yarn", "remove" }, update = { "yarn", "upgrade" } },
     pnpm = { uninstall = { "pnpm", "remove" }, update = { "pnpm", "update" } },
+    bun = { uninstall = { "bun", "remove" }, update = { "bun", "update" } },
   }
   return vim.list_extend(vim.deepcopy(map[pm][action]), names)
 end

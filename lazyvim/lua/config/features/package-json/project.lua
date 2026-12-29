@@ -40,6 +40,8 @@ local LOCKFILES = {
   { file = "yarn.lock", pm = "yarn" },
   { file = "pnpm-lock.yaml", pm = "pnpm" },
   { file = "package-lock.json", pm = "npm" },
+  { file = "bun.lock", pm = "bun" },
+  { file = "bun.lockb", pm = "bun" },
 }
 
 -- the nearest lockfile wins, searching up to the repo root (workspaces keep it there)
