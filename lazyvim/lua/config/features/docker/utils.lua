@@ -1,5 +1,7 @@
 local M = {}
 
+M.notify_opts = { title = " Docker" }
+
 function M.format_ports(str)
   str = str or "N/A"
   local result = {}
