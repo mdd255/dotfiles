@@ -10,4 +10,11 @@ map({
   { "<Leader>Hr", hackerrank.actions.run, { desc = "HackerRank run tests" } },
   { "<Leader>Hs", hackerrank.actions.submit, { desc = "HackerRank submit" } },
   { "<Leader>Ha", hackerrank.actions.account, { desc = "HackerRank account" } },
+  {
+    "<Leader>HL",
+    function()
+      require("config.features.hackerrank.problem").switch_language()
+    end,
+    { desc = "HackerRank switch language" },
+  },
 })

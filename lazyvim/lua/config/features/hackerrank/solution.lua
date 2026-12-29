@@ -59,6 +59,21 @@ function M.extract(text, lang)
   return table.concat(kept, "\n") .. "\n"
 end
 
+---@return { track: string, slug: string, lang: string }? problem  nil for a file that is not a solution
+function M.identify(root, path)
+  if not vim.startswith(path, root .. "/") then
+    return nil
+  end
+
+  local track, slug, ext = path:sub(#root + 2):match("^([^/]+)/([^/]+)/solution%.(%w+)$")
+
+  for lang, spec in pairs(M.LANGS) do
+    if spec.ext == ext then
+      return { track = track, slug = slug, lang = lang }
+    end
+  end
+end
+
 --- Writes `content` only when the file is not there yet.
 ---@return boolean created
 function M.open_or_create(path, content)
