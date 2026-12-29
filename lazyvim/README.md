@@ -97,6 +97,27 @@ t<key>                 # LSP commands (localleader is 't')
 
 ## Features
 
+### HackerRank
+
+`:HackerRank <login|list|run|submit|account>`, for TypeScript, Go and MySQL.
+
+| Key | Action |
+|-----|--------|
+| `<leader>Hi` | Log in |
+| `<leader>Hl` | Problem list. In the picker: `<C-t>` track, `<C-s>` status, `<C-l>` skill, `<C-d>` difficulty, `<C-b>` subdomain, `<C-n>` next page |
+| `<leader>Hr` | Run the sample tests |
+| `<leader>Hs` | Submit |
+| `<leader>HL` | Switch between TypeScript and Go |
+| `<leader>Ha` | Account summary |
+
+To log in, copy the `_hrank_session` cookie value from your browser's DevTools
+(Application or Storage, then Cookies) and paste it at the prompt. It gives full
+access to the account and is kept in `~/.local/share/nvim/hackerrank/session`.
+
+Solutions are saved as `~/hackerrank/<track>/<problem>/solution.<ext>` and are
+never overwritten. The whole file is sent, without the `hr:begin` and `hr:end`
+marker lines; keep both.
+
 ### Language Support
 - **JavaScript/TypeScript**: Biome (formatter + linter), Supermaven AI completion
 - **Lua**: lua_ls, Stylua formatter
