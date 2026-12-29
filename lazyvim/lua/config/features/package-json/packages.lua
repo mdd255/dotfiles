@@ -1,7 +1,5 @@
 local utils = require("config.utils")
 local exec_async = utils.exec_async
-local custom_layout = utils.custom_layout
-local picker_selection = utils.picker_selection
 local snacks = require("snacks")
 
 local packages_logic = require("config.features.package-json.utils")
@@ -149,10 +147,11 @@ open_packages_picker = function(root)
     p.preview = { text = package_preview(p), ft = "yaml" }
   end
 
-  snacks.picker.pick({
-    finder = function()
-      return items
-    end,
+  utils.menu_picker(items, function(selected)
+    utils.action_menu(PACKAGE_ACTIONS, selected, function(key, packages)
+      run_package_action(key, packages, root, pm)
+    end)
+  end, {
     format = function(item, _)
       return {
         { string.format("%-55s ", item.name), item.is_dev and "Comment" or "Function" },
@@ -160,34 +159,13 @@ open_packages_picker = function(root)
       }
     end,
     preview = "preview",
-    layout = custom_layout({
+    layout = {
       title = { { string.format(" Packages · %s · %d deps", pm, #items), "DiagnosticInfo" } },
       width = 0.8,
       preview = true,
       preview_ratio = 0.5,
-    }),
-    multi = { "confirm" },
-    win = {
-      input = {
-        keys = {
-          ["<Tab>"] = { "select_and_clear", mode = { "i", "n" } },
-        },
-      },
     },
-    confirm = function(picker)
-      local selected = picker_selection(picker)
-      picker:close()
-
-      if #selected == 0 then
-        return
-      end
-
-      vim.schedule(function()
-        utils.action_menu(PACKAGE_ACTIONS, selected, function(key, packages)
-          run_package_action(key, packages, root, pm)
-        end)
-      end)
-    end,
+    multi = true,
   })
 end
 

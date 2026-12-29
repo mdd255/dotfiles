@@ -42,6 +42,35 @@ local function menu_default_format(item)
   return { { item.text, item.hl or input.HL.text } }
 end
 
+local function select_and_clear(picker)
+  picker.list:select()
+  vim.api.nvim_buf_set_lines(picker.input.win.buf, 0, -1, false, { "" })
+end
+
+-- Turns pick opts into a multi-select: <Tab> marks and clears the query, confirm hands on
+-- every marked item, else the highlighted one, once the picker has closed.
+local function multi_select(pick, on_choice)
+  pick.multi = { "confirm" }
+  pick.actions = vim.tbl_extend("keep", pick.actions or {}, { select_and_clear = select_and_clear })
+  pick.win = vim.tbl_deep_extend("keep", pick.win or {}, {
+    input = { keys = { ["<Tab>"] = { "select_and_clear", mode = { "i", "n" } } } },
+  })
+
+  pick.confirm = function(picker)
+    local selected = M.picker_selection(picker)
+    picker:close()
+
+    if #selected > 0 then
+      vim.schedule(function()
+        on_choice(selected)
+      end)
+    end
+  end
+
+  return pick
+end
+
+--- `opts.multi` hands `on_confirm` a list; `opts.layout` replaces the menu layout as is.
 function M.menu_picker(items, on_confirm, opts)
   opts = opts or {}
 
@@ -56,7 +85,7 @@ function M.menu_picker(items, on_confirm, opts)
       end
     end
 
-  require("snacks").picker.pick({
+  local pick = {
     finder = opts.finder or function()
       return items
     end,
@@ -64,11 +93,10 @@ function M.menu_picker(items, on_confirm, opts)
     format = opts.format or menu_default_format,
 
     preview = opts.preview,
-    multi = opts.multi,
     actions = opts.actions,
     win = opts.win,
 
-    layout = layout.custom_layout({
+    layout = layout.custom_layout(opts.layout or {
       title = opts.title or "󱇬 Picker",
       width = opts.width or 0.3,
       height = opts.height or 0.4,
@@ -78,7 +106,9 @@ function M.menu_picker(items, on_confirm, opts)
     }),
 
     confirm = confirm,
-  })
+  }
+
+  require("snacks").picker.pick(opts.multi and multi_select(pick, on_confirm) or pick)
 end
 
 --- Menu of actions. An item with `run` handles itself; otherwise its `key` goes to
@@ -145,13 +175,9 @@ function M.cached_picker(spec)
         keys["<C-o>"] = { "cycle_filter", mode = { "i", "n" }, desc = "Cycle filter" }
       end
 
-      if spec.multi then
-        keys["<Tab>"] = { "select_and_clear", mode = { "i", "n" } }
-      end
-
       local title = filter and (spec.title .. " · " .. filter.name) or spec.title
 
-      require("snacks").picker.pick({
+      local pick = {
         finder = function()
           return items
         end,
@@ -160,7 +186,6 @@ function M.cached_picker(spec)
         layout = layout.custom_layout(
           vim.tbl_extend("error", { title = { { title, "DiagnosticInfo" } } }, spec.layout)
         ),
-        multi = spec.multi and { "confirm" } or nil,
         actions = {
           cycle_filter = spec.filters and function(picker)
             filter_idx = filter_idx % #spec.filters + 1
@@ -177,22 +202,17 @@ function M.cached_picker(spec)
         },
         win = { input = { keys = keys } },
         confirm = function(picker, item)
-          local choice = item
-
-          if spec.multi then
-            local selected = M.picker_selection(picker)
-            choice = #selected > 0 and selected or nil
-          end
-
           picker:close()
 
-          if choice then
+          if item then
             vim.schedule(function()
-              spec.on_confirm(choice)
+              spec.on_confirm(item)
             end)
           end
         end,
-      })
+      }
+
+      require("snacks").picker.pick(spec.multi and multi_select(pick, spec.on_confirm) or pick)
     end)
   end
 

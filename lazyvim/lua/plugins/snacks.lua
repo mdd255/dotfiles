@@ -75,10 +75,6 @@ return {
           end
           Snacks.picker.actions.load_session(picker, item)
         end,
-        select_and_clear = function(picker)
-          picker.list:select()
-          vim.api.nvim_buf_set_lines(picker.input.win.buf, 0, -1, false, { "" })
-        end,
         clear_input = function(p)
           p.input:set("")
         end,

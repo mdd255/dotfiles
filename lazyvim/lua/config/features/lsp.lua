@@ -1,6 +1,4 @@
 local utils = require("config.utils")
-local custom_layout = utils.custom_layout
-local picker_selection = utils.picker_selection
 local HL = utils.HL
 local snacks = require("snacks")
 local M = {}
@@ -67,10 +65,9 @@ function M.lsp_clients()
     })
   end
 
-  snacks.picker.pick({
-    finder = function()
-      return items
-    end,
+  utils.menu_picker(items, function(selected)
+    utils.action_menu(LSP_ACTIONS, selected, run_lsp_action, { height = 0.25 })
+  end, {
     format = function(item, _)
       local name_col = string.format("%-20s", item.name)
 
@@ -79,32 +76,13 @@ function M.lsp_clients()
       }
     end,
     preview = "preview",
-    layout = custom_layout({
+    layout = {
       title = { { "󰼷 LSP Clients", "DiagnosticInfo" } },
       width = 0.55,
       preview_ratio = 0.7,
       preview = true,
-    }),
-    multi = { "confirm" },
-    win = {
-      input = {
-        keys = {
-          ["<Tab>"] = { "select_and_clear", mode = { "i", "n" } },
-        },
-      },
     },
-    confirm = function(picker)
-      local selected = picker_selection(picker)
-      picker:close()
-
-      if not selected or #selected == 0 then
-        return
-      end
-
-      vim.schedule(function()
-        utils.action_menu(LSP_ACTIONS, selected, run_lsp_action, { height = 0.25 })
-      end)
-    end,
+    multi = true,
   })
 end
 
