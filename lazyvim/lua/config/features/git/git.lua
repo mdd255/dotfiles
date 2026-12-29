@@ -336,7 +336,7 @@ function M.git_push(force)
     local push_args = { "git", "push" }
 
     if force then
-      table.insert(push_args, "--force")
+      table.insert(push_args, "--force-with-lease")
     end
 
     exec_async(push_args, {
