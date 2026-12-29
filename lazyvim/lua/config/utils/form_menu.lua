@@ -174,7 +174,11 @@ function M.new(win, text_off)
       menu.win = vim.api.nvim_open_win(
         menu.buf,
         false,
-        vim.tbl_extend("force", cfg, { style = "minimal", border = "rounded", focusable = false, zindex = 200, noautocmd = true })
+        vim.tbl_extend(
+          "force",
+          cfg,
+          { style = "minimal", border = "rounded", focusable = false, zindex = 200, noautocmd = true }
+        )
       )
 
       local m = menu_hl("BlinkCmpMenu", "Pmenu")

@@ -1,4 +1,5 @@
 local utils = require("config.utils")
+local mutation = require("config.utils.mutation")
 local exec_async = utils.exec_async
 local term_cmd = utils.term_cmd
 local HL = utils.HL
@@ -89,9 +90,7 @@ local function run_preview(run)
   }, "\n")
 end
 
-local confirm_dangerous = utils.confirm_dangerous
-
-local mutate_run = utils.mutator(notify_opts, runs.drop)
+local mutate_run = mutation.mutator(notify_opts, runs.drop)
 
 local RUN_ACTIONS = {
   {
@@ -186,26 +185,24 @@ local RUN_ACTIONS = {
     text = "󰜺 cancel",
     hl = HL.err,
     run = function(run)
-      confirm_dangerous(" 󰜺 Cancel run " .. run.label .. "?", function()
-        mutate_run({ "gh", "run", "cancel", run.id }, {
-          info_label = "Cancelling " .. run.label .. "...",
-          success_label = "Cancelled: " .. run.label,
-          failed_label = "Failed to cancel: ",
-        })
-      end)
+      mutate_run({ "gh", "run", "cancel", run.id }, {
+        confirm = " 󰜺 Cancel run " .. run.label .. "?",
+        info_label = "Cancelling " .. run.label .. "...",
+        success_label = "Cancelled: " .. run.label,
+        failed_label = "Failed to cancel: ",
+      })
     end,
   },
   {
     text = " delete",
     hl = HL.err,
     run = function(run)
-      confirm_dangerous(" 󰧧 DELETE run " .. run.label .. "?", function()
-        mutate_run({ "gh", "run", "delete", run.id }, {
-          info_label = "Deleting " .. run.label .. "...",
-          success_label = "Deleted: " .. run.label,
-          failed_label = "Failed to delete: ",
-        })
-      end)
+      mutate_run({ "gh", "run", "delete", run.id }, {
+        confirm = " 󰧧 DELETE run " .. run.label .. "?",
+        info_label = "Deleting " .. run.label .. "...",
+        success_label = "Deleted: " .. run.label,
+        failed_label = "Failed to delete: ",
+      })
     end,
   },
 }
@@ -314,12 +311,10 @@ function M.gh_workflow_dispatch()
         return
       end
 
-      exec_async({ "gh", "workflow", "run", item._id, "--ref", branch }, {
-        notify = notify_opts,
+      mutate_run({ "gh", "workflow", "run", item._id, "--ref", branch }, {
         info_label = "Dispatching " .. item._name .. " on " .. branch .. "...",
         success_label = "Triggered " .. item._name .. " on " .. branch,
         failed_label = "Failed to dispatch workflow: ",
-        on_success = runs.drop,
       })
     end, {
       title = "  Run workflow ",

@@ -1,5 +1,6 @@
 -- GitHub CLI operations: PR picker and PR actions. Create PR, reviewers and accounts live next door.
 local utils = require("config.utils")
+local mutation = require("config.utils.mutation")
 local exec_async = utils.exec_async
 local custom_input = utils.custom_input
 local editor_input = utils.editor_input
@@ -68,19 +69,17 @@ local PR_REVIEW_HLS = {
   REVIEW_REQUIRED = HL.warn,
 }
 
-local mutate_pr = utils.mutator(notify_opts, prs.drop)
+local mutate_pr = mutation.mutator(notify_opts, prs.drop)
 
 local PR_ACTIONS = {
   {
     text = "󰿄 Checkout",
     hl = HL.ok,
     run = function(pr)
-      exec_async({ "gh", "pr", "checkout", pr.id }, {
-        notify = notify_opts,
+      mutation.mutator(notify_opts, invalidate_current_branch)({ "gh", "pr", "checkout", pr.id }, {
         info_label = "Checking out " .. pr.label .. "...",
         success_label = "Checked out: " .. pr.label,
         failed_label = "Failed to checkout: ",
-        on_success = invalidate_current_branch,
       })
     end,
   },

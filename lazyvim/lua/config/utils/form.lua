@@ -354,7 +354,6 @@ function M.form(opts)
     vim.schedule(notify_change) -- initial state (e.g. highlight for prefilled values)
   end
 
-
   local group = vim.api.nvim_create_augroup("UtilsForm" .. buf, { clear = true })
 
   vim.api.nvim_create_autocmd("TextChangedI", {
@@ -484,7 +483,6 @@ function M.form(opts)
       vim.cmd("normal! dd")
     end
   end, map_opts)
-
 
   vim.keymap.set({ "n", "i" }, "<C-CR>", submit, map_opts)
   vim.keymap.set("n", "q", close, map_opts)

@@ -1,5 +1,6 @@
 -- Git command operations (add, checkout, stash, reset, commit, push, log, ...)
 local utils = require("config.utils")
+local mutation = require("config.utils.mutation")
 local exec_async = utils.exec_async
 local custom_layout = utils.custom_layout
 local custom_input = utils.custom_input
@@ -92,14 +93,12 @@ function M.git_checkout_branch()
   branch_picker({
     title = "  Select branch ",
     on_confirm = function(branch)
-      exec_async({ "git", "checkout", branch }, {
-        notify = notify_opts,
+      mutation.mutator(notify_opts, function()
+        invalidate_current_branch()
+        M.git_pull()
+      end)({ "git", "checkout", branch }, {
         success_label = "Checked out " .. branch,
         failed_label = "Failed to checkout branch: ",
-        on_success = function()
-          invalidate_current_branch()
-          M.git_pull()
-        end,
       })
     end,
   })
@@ -108,11 +107,9 @@ end
 function M.git_checkout_new_branch()
   local function on_input(branch_name)
     if branch_name and branch_name ~= "" then
-      exec_async({ "git", "checkout", "-b", branch_name }, {
-        notify = notify_opts,
+      mutation.mutator(notify_opts, invalidate_current_branch)({ "git", "checkout", "-b", branch_name }, {
         success_label = "Created and checked out " .. branch_name,
         failed_label = "Failed to create branch: ",
-        on_success = invalidate_current_branch,
       })
     end
   end
@@ -139,11 +136,9 @@ function M.git_delete_branch()
       return { { item.text, "DiagnosticError" } }
     end,
     on_confirm = function(branch)
-      exec_async({ "git", "branch", "-d", branch }, {
-        notify = notify_opts,
+      mutation.mutator(notify_opts, M.git_delete_branch)({ "git", "branch", "-d", branch }, {
         success_label = "Deleted " .. branch,
         failed_label = "Failed to delete branch (use -D to force): ",
-        on_success = M.git_delete_branch,
       })
     end,
   })
@@ -196,11 +191,9 @@ local COMMIT_ACTIONS = {
     text = "󰿄 Checkout",
     hl = HL.ok,
     run = function(hash)
-      exec_async({ "git", "checkout", hash }, {
-        notify = notify_opts,
+      mutation.mutator(notify_opts, invalidate_current_branch)({ "git", "checkout", hash }, {
         success_label = "Checked out " .. hash,
         failed_label = "Failed to checkout: ",
-        on_success = invalidate_current_branch,
       })
     end,
   },
@@ -274,11 +267,9 @@ end
 
 function M.git_stash_drop()
   stash_picker("Drop stash", function(item)
-    exec_async({ "git", "stash", "drop", item.ref }, {
-      notify = notify_opts,
+    mutation.mutator(notify_opts, M.git_stash_drop)({ "git", "stash", "drop", item.ref }, {
       success_label = "Stash dropped: " .. item.ref,
       failed_label = "Failed to drop stash: ",
-      on_success = M.git_stash_drop,
     })
   end, "DiagnosticError")
 end
