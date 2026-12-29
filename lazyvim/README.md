@@ -104,7 +104,7 @@ t<key>                 # LSP commands (localleader is 't')
 | Key | Action |
 |-----|--------|
 | `<leader>Hi` | Log in |
-| `<leader>Hl` | Problem list. In the picker: `<C-t>` track, `<C-s>` status, `<C-l>` skill, `<C-d>` difficulty, `<C-b>` subdomain, `<C-n>` next page |
+| `<leader>Hl` | Problem list, easiest first, unsolved by default. In the picker: `<C-f>` status, difficulty and subdomain form, `<C-t>` track, `<C-l>` skill |
 | `<leader>Hr` | Run the sample tests |
 | `<leader>Hs` | Submit |
 | `<leader>HL` | Switch between TypeScript and Go |
@@ -114,7 +114,7 @@ To log in, copy the `_hrank_session` cookie value from your browser's DevTools
 (Application or Storage, then Cookies) and paste it at the prompt. It gives full
 access to the account and is kept in `~/.local/share/nvim/hackerrank/session`.
 
-Solutions are saved as `~/hackerrank/<track>/<problem>/solution.<ext>` and are
+Solutions are saved as `~/hackerrank/<track>/<problem>/solution-<language>.<ext>` and are
 never overwritten. Change the directory or the default language with
 `require("config.features.hackerrank").setup({ root = "~/code/hr", lang = "go" })`.
 The whole file is sent, without the `hr:begin` and `hr:end`

@@ -8,7 +8,7 @@ M.LANGS = {
 }
 
 function M.path(root, track, slug, lang)
-  return ("%s/%s/%s/solution.%s"):format(root, track, slug, M.LANGS[lang].ext)
+  return ("%s/%s/%s/solution-%s.%s"):format(root, track, slug, lang, M.LANGS[lang].ext)
 end
 
 function M.compose(model, lang)
@@ -65,10 +65,11 @@ function M.identify(root, path)
     return nil
   end
 
-  local track, slug, ext = path:sub(#root + 2):match("^([^/]+)/([^/]+)/solution%.(%w+)$")
+  local track, slug, name, ext = path:sub(#root + 2):match("^([^/]+)/([^/]+)/solution([%-%w]*)%.(%w+)$")
 
   for lang, spec in pairs(M.LANGS) do
-    if spec.ext == ext then
+    -- the bare name is what files were called before the language was added
+    if spec.ext == ext and (name == "-" .. lang or name == "") then
       return { track = track, slug = slug, lang = lang }
     end
   end
@@ -78,6 +79,14 @@ end
 ---@return boolean created
 function M.open_or_create(path, content)
   if vim.uv.fs_stat(path) then
+    return false
+  end
+
+  -- work saved under the old name moves to the new one
+  local old = path:gsub("/solution%-%a+%.(%w+)$", "/solution.%1")
+
+  if old ~= path and vim.uv.fs_stat(old) then
+    assert(vim.uv.fs_rename(old, path))
     return false
   end
 

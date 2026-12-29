@@ -5,21 +5,17 @@ local query = require("config.features.hackerrank.query")
 
 local M = {}
 
-local PAGE = 50
+local LOADING = "hackerrank_loading"
+local RANK = { Easy = 1, Medium = 2, Hard = 3, Advanced = 4, Expert = 5 }
 local state_path = vim.fn.stdpath("data") .. "/hackerrank/state.json"
 
 local DIFFICULTY_HL = { Easy = "DiagnosticOk", Medium = "DiagnosticWarn", Hard = "DiagnosticError" }
 
-local FILTERS = {
-  { key = "<C-s>", name = "status", label = "Status" },
-  { key = "<C-l>", name = "skills", label = "Skill" },
-  { key = "<C-d>", name = "difficulty", label = "Difficulty" },
-  { key = "<C-b>", name = "subdomains", label = "Subdomain" },
-}
+local FILTER_NAMES = { "status", "skills", "difficulty", "subdomains" }
 
-local FIXED = {
-  status = { { "Solved", "solved" }, { "Unsolved", "unsolved" } },
-  difficulty = { { "Easy", "easy" }, { "Medium", "medium" }, { "Hard", "hard" } },
+local ALLOWED = {
+  status = { "solved", "unsolved" },
+  difficulty = { "easy", "medium", "hard" },
 }
 
 -- skill and subdomain choices per track, collected once per session
@@ -46,8 +42,42 @@ function M.items(models, track)
   return out
 end
 
+--- Easiest first, then by name. Sorts in place.
+function M.sort(items)
+  table.sort(items, function(a, b)
+    local first, second = RANK[a.difficulty] or 99, RANK[b.difficulty] or 99
+
+    if first ~= second then
+      return first < second
+    end
+
+    return (a.name or ""):lower() < (b.name or ""):lower()
+  end)
+
+  return items
+end
+
+--- The filter form's text as filters. `previous` keeps the ones the form does not show.
+---@return table? filters, string? err
+function M.from_form(data, previous)
+  local filters = { skills = previous.skills }
+
+  for _, name in ipairs({ "status", "difficulty", "subdomains" }) do
+    for value in vim.gsplit((data[name] or ""):lower(), ",", { trimempty = true }) do
+      if ALLOWED[name] and not vim.tbl_contains(ALLOWED[name], value) then
+        return nil, ("Unknown %s: %s"):format(name, value)
+      end
+
+      filters[name] = filters[name] or {}
+      table.insert(filters[name], value)
+    end
+  end
+
+  return filters
+end
+
 function M.load_state(path)
-  local state = { track = "algorithms", filters = {} }
+  local state = { track = "algorithms", filters = { status = { "unsolved" } } }
   local ok, saved = pcall(function()
     return vim.json.decode(table.concat(vim.fn.readfile(path), "\n"))
   end)
@@ -65,13 +95,70 @@ function M.save_state(path, state)
   vim.fn.writefile({ vim.json.encode(state) }, path)
 end
 
-local function fetch(track, filters, offset, limit, cb)
-  api.request("GET", query.build(track, filters, offset, limit), nil, function(data, err)
+local function loaded()
+  require("snacks").notifier.hide(LOADING)
+end
+
+local function report(err)
+  loaded()
+  hackerrank.report(err)
+end
+
+local function fetch(track, filters, offset, cb, on_error)
+  api.request("GET", query.build(track, filters, offset, 100), nil, function(data, err)
     if not data then
-      return hackerrank.report(err)
+      return (on_error or report)(err)
     end
 
     cb(data.models or {}, data.total or 0)
+  end)
+end
+
+--- Every page, since the site cannot sort the way the list is shown. The first says how long a
+--- page is and how many there are; the rest are asked for together.
+local function fetch_all(track, filters, cb)
+  fetch(track, filters, 0, function(first, total)
+    local pages, offsets, failed = { first }, {}, false
+
+    if #first > 0 then
+      for offset = #first, total - 1, #first do
+        offsets[#offsets + 1] = offset
+      end
+    end
+
+    -- counted before anything is sent, so an answer that comes at once cannot finish early
+    local pending = #offsets
+
+    local function done()
+      local all = {}
+
+      for _, models in ipairs(pages) do
+        vim.list_extend(all, models)
+      end
+
+      cb(all)
+    end
+
+    if pending == 0 then
+      return done()
+    end
+
+    for i, offset in ipairs(offsets) do
+      fetch(track, filters, offset, function(models)
+        pages[i + 1] = models
+        pending = pending - 1
+
+        if pending == 0 then
+          done()
+        end
+      end, function(err)
+        -- one message for the lot; the count never reaches zero, so no partial list is shown
+        if not failed then
+          failed = true
+          report(err)
+        end
+      end)
+    end
   end)
 end
 
@@ -81,41 +168,32 @@ local function collect(track, cb)
     return cb(collected[track])
   end
 
-  local seen = { skills = {}, subdomains = {} }
+  fetch_all(track, {}, function(models)
+    local seen = { skills = {}, subdomains = {} }
 
-  local function page(offset)
-    fetch(track, {}, offset, 100, function(models, total)
-      for _, model in ipairs(models) do
-        if type(model.skill) == "string" and model.skill ~= "" then
-          seen.skills[model.skill] = model.skill
-        end
-
-        if model.track and model.track.slug then
-          seen.subdomains[model.track.name or model.track.slug] = model.track.slug
-        end
+    for _, model in ipairs(models) do
+      if type(model.skill) == "string" and model.skill ~= "" then
+        seen.skills[model.skill] = model.skill
       end
 
-      if #models > 0 and offset + #models < total then
-        return page(offset + #models)
+      if model.track and model.track.slug then
+        seen.subdomains[model.track.name or model.track.slug] = model.track.slug
       end
+    end
 
-      local choices = {}
+    local choices = {}
 
-      for name, values in pairs(seen) do
-        choices[name] = {}
+    for name, values in pairs(seen) do
+      choices[name] = {}
 
-        for label, value in vim.spairs(values) do
-          table.insert(choices[name], { label, value })
-        end
+      for label, value in vim.spairs(values) do
+        table.insert(choices[name], { label, value })
       end
+    end
 
-      collected[track] = choices
-      cb(choices)
-    end)
-  end
-
-  hackerrank.notify("Loading filter choices...")
-  page(0)
+    collected[track] = choices
+    cb(choices)
+  end)
 end
 
 local function choose(title, entries, on_choice)
@@ -130,28 +208,65 @@ local function choose(title, entries, on_choice)
   end, { title = title })
 end
 
-local function pick_filter(state, filter)
-  if filter.name == "status" and not api.has_session() then
-    return hackerrank.report("expired")
-  end
+local function apply(state, filters)
+  state.filters = filters
+  M.save_state(state_path, state)
+  M.open()
+end
 
-  local function show(entries)
-    local all = { { "All", false } }
-
-    choose(filter.label, vim.list_extend(all, entries), function(value)
-      state.filters[filter.name] = value and { value } or nil
-      M.save_state(state_path, state)
-      M.open()
-    end)
-  end
-
-  if FIXED[filter.name] then
-    return show(FIXED[filter.name])
-  end
-
+local function pick_skill(state)
   collect(state.track, function(choices)
-    show(choices[filter.name])
+    local entries = { { "All", false } }
+
+    choose("Skill", vim.list_extend(entries, choices.skills), function(value)
+      apply(state, vim.tbl_extend("force", state.filters, { skills = value and { value } or {} }))
+    end)
   end)
+end
+
+local function filter_form(state)
+  local function current(name)
+    return table.concat(state.filters[name] or {}, ",")
+  end
+
+  require("config.utils.form").form({
+    title = " HackerRank filters · " .. state.track .. " ",
+    submit_label = "apply",
+    fields = {
+      { key = "status", label = "Status", value = current("status"), items = ALLOWED.status, hint = "all" },
+      {
+        key = "difficulty",
+        label = "Difficulty",
+        value = current("difficulty"),
+        items = ALLOWED.difficulty,
+        compact = true,
+        hint = "all",
+      },
+      {
+        key = "subdomains",
+        label = "Subdomain",
+        value = current("subdomains"),
+        compact = true,
+        hint = "all",
+        items = function(cb)
+          collect(state.track, function(choices)
+            cb(vim.tbl_map(function(entry)
+              return { word = entry[2], menu = entry[1] }
+            end, choices.subdomains))
+          end)
+        end,
+      },
+    },
+    on_submit = function(data)
+      local filters, err = M.from_form(data, state.filters)
+
+      if not filters then
+        return hackerrank.report(err)
+      end
+
+      apply(state, filters)
+    end,
+  })
 end
 
 local function pick_track(state)
@@ -161,20 +276,19 @@ local function pick_track(state)
 
   choose("Track", entries, function(track)
     -- skills and subdomains differ between tracks
-    state.track, state.filters.skills, state.filters.subdomains = track, nil, nil
-    M.save_state(state_path, state)
-    M.open()
+    state.track = track
+    apply(state, vim.tbl_extend("force", state.filters, { skills = {}, subdomains = {} }))
   end)
 end
 
-local function title(track, filters, shown, total)
+local function title(track, filters, count)
   local parts = { track }
 
-  for _, filter in ipairs(FILTERS) do
-    vim.list_extend(parts, filters[filter.name] or {})
+  for _, name in ipairs(FILTER_NAMES) do
+    vim.list_extend(parts, filters[name] or {})
   end
 
-  return ("%s · %d/%d"):format(table.concat(parts, " · "), shown, total)
+  return ("%s · %d"):format(table.concat(parts, " · "), count)
 end
 
 local function format(item)
@@ -186,39 +300,21 @@ local function format(item)
   }
 end
 
-local function show(state, filters, items, total)
-  local loading = false
-  local keys = {
-    ["<C-t>"] = { "track", mode = { "i", "n" }, desc = "Track" },
-    ["<C-n>"] = { "next_page", mode = { "i", "n" }, desc = "Next page" },
-  }
-  local actions = {
-    track = function(picker)
+local function show(state, filters, items)
+  local keys, actions = {}, {}
+
+  for _, entry in ipairs({
+    { "<C-t>", "track", "Track", pick_track },
+    { "<C-l>", "skill", "Skill", pick_skill },
+    { "<C-f>", "filters", "Filters", filter_form },
+  }) do
+    local key, name, desc, run = unpack(entry)
+
+    keys[key] = { name, mode = { "i", "n" }, desc = desc }
+    actions[name] = function(picker)
       picker:close()
       vim.schedule(function()
-        pick_track(state)
-      end)
-    end,
-    next_page = function(picker)
-      if loading or #items >= total then
-        return
-      end
-
-      loading = true
-      fetch(state.track, filters, #items, PAGE, function(models, new_total)
-        loading, total = false, new_total
-        vim.list_extend(items, M.items(models, state.track))
-        picker:refresh()
-      end)
-    end,
-  }
-
-  for _, filter in ipairs(FILTERS) do
-    keys[filter.key] = { filter.name, mode = { "i", "n" }, desc = filter.label }
-    actions[filter.name] = function(picker)
-      picker:close()
-      vim.schedule(function()
-        pick_filter(state, filter)
+        run(state)
       end)
     end
   end
@@ -231,7 +327,7 @@ local function show(state, filters, items, total)
     -- the filter keys live in the picker, so it has to stay open with nothing in it
     show_empty = true,
     layout = require("config.utils.layout").custom_layout({
-      title = title(state.track, filters, #items, total),
+      title = title(state.track, filters, #items),
       width = 0.6,
       height = 0.6,
     }),
@@ -253,9 +349,12 @@ function M.open()
   local state = M.load_state(state_path)
   local filters = vim.deepcopy(state.filters)
 
+  vim.notify("Loading problems...", vim.log.levels.INFO, { title = "HackerRank", id = LOADING, timeout = false })
+
   local function load()
-    fetch(state.track, filters, 0, PAGE, function(models, total)
-      show(state, filters, M.items(models, state.track), total)
+    fetch_all(state.track, filters, function(models)
+      loaded()
+      show(state, filters, M.sort(M.items(models, state.track)))
     end)
   end
 

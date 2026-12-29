@@ -64,8 +64,15 @@ local function show_statement(model, in_current_window)
     win = vim.api.nvim_open_win(buf, false, { split = "left" })
   end
 
-  vim.wo[win].wrap = true
-  vim.wo[win].linebreak = true
+  -- local to this buffer, so another file shown in the window keeps its gutter
+  local options = vim.wo[win][0]
+  options.wrap = true
+  options.linebreak = true
+  options.number = false
+  options.relativenumber = false
+  options.signcolumn = "no"
+  options.foldcolumn = "0"
+  options.statuscolumn = ""
 end
 
 function M.open(item)
@@ -94,7 +101,11 @@ function M.switch_language()
   end
 
   fetch(context.slug, function(model)
-    edit_solution(model, context.track, context.lang == "go" and "typescript" or "go", "edit")
+    local lang = context.lang == "go" and "typescript" or "go"
+
+    if edit_solution(model, context.track, lang, "edit") then
+      hackerrank.notify("Switched to " .. (lang == "go" and "Go" or "TypeScript"))
+    end
   end)
 end
 

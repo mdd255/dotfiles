@@ -92,7 +92,7 @@ local function curl(method, path, cookie, token, body, cb)
     ('request = "%s"'):format(method),
     ('user-agent = "%s"'):format(AGENT),
   }
-  local argv = { "curl", "-sS", "--max-time", "30", "-K", "-", "-w", "\n%{http_code}" }
+  local argv = { "curl", "-sS", "--compressed", "--max-time", "30", "-K", "-", "-w", "\n%{http_code}" }
   local body_file
 
   if cookie then

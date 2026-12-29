@@ -21,6 +21,7 @@ local SYMBOLS = {
   cdot = "·",
   ldots = "…",
   dots = "…",
+  ["in"] = "∈",
   rightarrow = "→",
 }
 
@@ -30,21 +31,34 @@ local function unescape(text)
   return (text:gsub("&(#?%w+);", ENTITIES))
 end
 
-local function math_to_text(math)
-  math = math:gsub("\\(%a+)", function(name)
+local function symbols(text)
+  return (text:gsub("\\(%a+)", function(name)
     return SYMBOLS[name]
-  end)
+  end))
+end
+
+local function math_to_text(math)
+  math = symbols(math:gsub("\\text%s*{([^}]*)}", "%1"))
 
   return (math:gsub("\\([ {}_%%])", "%1"))
 end
 
 local function prose(text)
   text = text:gsub("<br%s*/?>", "\n")
+  text = text:gsub("<sup>(.-)</sup>", "^%1")
   text = text:gsub("<img([^>]*)>", function(attrs)
     return ("![%s](%s)"):format(attrs:match('alt="([^"]*)"') or "", attrs:match('src="([^"]*)"') or "")
   end)
+  text = text:gsub("%$%$?([^$\n]+)%$%$?", math_to_text)
 
-  return unescape((text:gsub("%$%$?([^$\n]+)%$%$?", math_to_text)))
+  -- some statements leave the dollars off; code spans stay as written
+  local parts = vim.split(text, "`", { plain = true })
+
+  for i = 1, #parts, 2 do
+    parts[i] = symbols(parts[i])
+  end
+
+  return unescape(table.concat(parts, "`"))
 end
 
 -- fenced blocks are kept as written
