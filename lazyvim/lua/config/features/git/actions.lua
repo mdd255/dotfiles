@@ -281,7 +281,7 @@ local workflows = cache.resource({
   end,
 })
 
-function M.gh_workflow_dispatch()
+local function open_workflow_dispatch()
   if not workflows.is_cached() then
     vim.notify("Loading workflows...", vim.log.levels.INFO, notify_opts)
   end
@@ -321,6 +321,10 @@ function M.gh_workflow_dispatch()
       height = 0.4,
     })
   end)
+end
+
+function M.gh_workflow_dispatch()
+  require("config.features.git.account").ensure_gh_account(open_workflow_dispatch)
 end
 
 return M
