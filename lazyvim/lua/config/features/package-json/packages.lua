@@ -1,6 +1,5 @@
 local utils = require("config.utils")
 local exec_async = utils.exec_async
-local snacks = require("snacks")
 
 local packages_logic = require("config.features.package-json.utils")
 local project = require("config.features.package-json.project")

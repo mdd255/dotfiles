@@ -1,6 +1,5 @@
 local utils = require("config.utils")
 local HL = utils.HL
-local snacks = require("snacks")
 local M = {}
 
 local notify_opts = { title = "󰼷 LSP" }
