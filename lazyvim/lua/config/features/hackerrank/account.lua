@@ -80,12 +80,12 @@ local function show(lines)
 end
 
 function M.open()
-  api.request("GET", "/hackers/me", nil, function(me, me_err)
-    if not me or not me.model then
-      return hackerrank.report(me_err or "expired")
+  api.me(function(me, me_err)
+    if not me then
+      return hackerrank.report(me_err)
     end
 
-    local user = vim.uri_encode(me.model.username, "rfc3986")
+    local user = vim.uri_encode(me.username, "rfc3986")
     local paths = {
       profile = "/hackers/" .. user .. "/profile",
       badges = "/rest/hackers/" .. user .. "/badges",

@@ -1,6 +1,6 @@
 -- The cached PR list, one per repo and filter.
-local cache = require("config.cache")
 local context = require("config.features.git.context")
+local repo_gh = require("config.features.git.repo_gh")
 
 local PR_TTL_MS = 5 * 60 * 1000 -- 5m
 
@@ -22,14 +22,13 @@ local function fetch_prs(callback, root, filter)
     vim.list_extend(args, { "--state", filter.state })
   end
 
-  context.gh_json(args, "PR list", root, callback)
+  context.gh_json(args, root, callback)
 end
 
-return cache.resource({
+return repo_gh.resource({
   name = "gh.prs",
+  label = "PRs",
   ttl = PR_TTL_MS,
-  repo = true,
-  account = true,
   key = function(filter)
     return filter.search
   end,

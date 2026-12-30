@@ -1,4 +1,7 @@
 -- Pull request data (as returned by `gh pr list --json`) to picker items and preview.
+local HL = require("config.utils.input").HL
+local text_utils = require("config.utils.text")
+
 local M = {}
 
 local MERGE_STATE_ICONS = {
@@ -38,6 +41,20 @@ local REVIEW_STATE_BADGES = {
   DISMISSED = "⊘ dismissed",
 }
 
+local STATE_HLS = {
+  CLEAN = HL.ok,
+  DIRTY = HL.err,
+  BLOCKED = HL.err,
+  BEHIND = HL.warn,
+  UNSTABLE = HL.warn,
+}
+
+local REVIEW_HLS = {
+  APPROVED = HL.ok,
+  CHANGES_REQUESTED = HL.err,
+  REVIEW_REQUIRED = HL.warn,
+}
+
 local function one_line(text, limit)
   local s = (text or ""):gsub("%s+", " "):gsub("^%s+", ""):gsub("%s+$", "")
 
@@ -45,11 +62,7 @@ local function one_line(text, limit)
     return nil
   end
 
-  if #s > limit then
-    s = s:sub(1, limit - 1) .. "…"
-  end
-
-  return s
+  return text_utils.head(s, limit)
 end
 
 local function format_pr_activity(pr)
@@ -109,13 +122,55 @@ local function count_approvals(pr)
   return n
 end
 
+local function icons(pr)
+  local draft_icon = pr.isDraft and " " or " "
+  local review_icon = REVIEW_DECISION_ICONS[pr.reviewDecision or ""] or " "
+  local merge_icon = MERGE_STATE_ICONS[pr.mergeStateStatus or ""] or "?"
+
+  return draft_icon, review_icon, merge_icon
+end
+
+--- Highlighted chunks of a PR's line in the list.
+function M.row(pr)
+  local status_hl = STATE_HLS[pr.mergeStateStatus or ""] or HL.muted
+
+  if pr.isDraft then
+    status_hl = HL.muted
+  end
+
+  local review_hl = REVIEW_HLS[pr.reviewDecision or ""] or HL.muted
+  local draft_icon, review_icon, merge_icon = icons(pr)
+
+  return {
+    { draft_icon .. " ", status_hl },
+    { merge_icon .. " ", status_hl },
+    { string.format("%-5d ", pr.number), "DiagnosticInfo" },
+    { text_utils.fit(pr.title, 55) .. "  ", "Normal" },
+    { review_icon .. " ", review_hl },
+    { " " .. pr.author.login:sub(1, 25), "Function" },
+  }
+end
+
+--- Title of a PR's action menu, and its highlight.
+---@param unresolved integer open review threads
+function M.title(pr, unresolved)
+  local _, _, merge_icon = icons(pr)
+  local unresolved_str = unresolved > 0 and (" · " .. unresolved .. " unresolved 󰅺") or ""
+  local title = string.format(" #%d · %s %s%s", pr.number, merge_icon, pr.mergeStateStatus or "?", unresolved_str)
+  local hl = STATE_HLS[pr.mergeStateStatus or ""] or HL.info
+
+  if pr.isDraft then
+    hl = HL.muted
+  end
+
+  return title, hl
+end
+
 local function format_pr_items(prs)
   local items = {}
 
   for _, pr in ipairs(prs) do
-    local draft_icon = pr.isDraft and " " or " "
-    local review_icon = REVIEW_DECISION_ICONS[pr.reviewDecision or ""] or " "
-    local merge_icon = MERGE_STATE_ICONS[pr.mergeStateStatus or ""] or "?"
+    local draft_icon, review_icon, merge_icon = icons(pr)
 
     local labels_str = #pr.labels > 0
         and table.concat(
@@ -156,13 +211,13 @@ local function format_pr_items(prs)
 
     table.insert(items, {
       text = string.format(
-        "%s %s %s #%-5d %-38s  %-20s  %s",
+        "%s %s %s #%-5d %s    %s    %s",
         draft_icon,
         review_icon,
         merge_icon,
         pr.number,
-        pr.title:sub(1, 36),
-        pr.headRefName:sub(1, 18),
+        text_utils.fit(pr.title, 36),
+        text_utils.fit(pr.headRefName, 18),
         pr.author.login
       ),
       _pr = pr,
@@ -173,8 +228,6 @@ local function format_pr_items(prs)
   return items
 end
 
-M.MERGE_STATE_ICONS = MERGE_STATE_ICONS
-M.REVIEW_DECISION_ICONS = REVIEW_DECISION_ICONS
 M.count_approvals = count_approvals
 M.items = format_pr_items
 
@@ -193,39 +246,6 @@ function M.unresolved_threads(json)
   end
 
   return count
-end
-
---- Base branch offered for a new PR, from origin's default ref ("" when unknown).
---- Empty when that is the head itself: a PR cannot go into its own branch.
-function M.default_base(origin_ref, head)
-  local base = origin_ref:gsub("^origin/", "")
-
-  if base == "" then
-    base = "main"
-  end
-
-  return base == head and "" or base
-end
-
---- False only when origin already has the head branch at the same commit.
----@param local_sha string "" when the branch could not be resolved
----@param ls_remote string output of `git ls-remote --heads`
-function M.needs_push(local_sha, ls_remote)
-  return local_sha == "" or local_sha ~= ls_remote:match("^(%x+)")
-end
-
---- Argv of `gh pr create` for the submitted form.
-function M.create_args(data)
-  local args = { "gh", "pr", "create", "--base", data.base, "--head", data.target, "--title", data.title }
-  vim.list_extend(args, { "--body", data.body })
-
-  for _, key in ipairs({ "assignee", "reviewers", "label" }) do
-    if data[key] ~= "" then
-      vim.list_extend(args, { key == "reviewers" and "--reviewer" or "--" .. key, data[key] })
-    end
-  end
-
-  return args
 end
 
 return M

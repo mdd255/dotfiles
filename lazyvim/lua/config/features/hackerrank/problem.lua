@@ -1,4 +1,5 @@
 -- A problem in its own tab: the statement on the left, the solution file on the right.
+local chrome = require("config.utils.chrome")
 local api = require("config.features.hackerrank.api")
 local hackerrank = require("config.features.hackerrank")
 local solution = require("config.features.hackerrank.solution")
@@ -12,12 +13,12 @@ function M.context(buf)
 end
 
 local function fetch(slug, cb)
-  api.request("GET", "/challenges/" .. slug, nil, function(data, err)
-    if not data or not data.model then
-      return hackerrank.report(err or "No such problem")
+  api.model("GET", "/challenges/" .. slug, nil, "No such problem", function(model, err)
+    if not model then
+      return hackerrank.report(err)
     end
 
-    cb(data.model)
+    cb(model)
   end)
 end
 
@@ -84,11 +85,8 @@ local function show_statement(model, in_current_window)
   local options = vim.wo[win][0]
   options.wrap = true
   options.linebreak = true
-  options.number = false
-  options.relativenumber = false
-  options.signcolumn = "no"
   options.foldcolumn = "0"
-  options.statuscolumn = ""
+  chrome.bare(win)
 end
 
 function M.open(item)

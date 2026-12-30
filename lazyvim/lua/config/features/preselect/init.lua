@@ -2,7 +2,8 @@
 -- Normal mode; c/y/d/p/z/S act on it, any other command drops it.
 local keymap = require("config.utils.keymap")
 local positions = require("config.features.preselect.text")
-local map, feed, typed_count, before, line_at = keymap.map, keymap.feed, keymap.typed_count, positions.before, positions.line_at
+local map, feed, typed_count, before, line_at =
+  keymap.map, keymap.feed, keymap.typed_count, positions.before, positions.line_at
 
 local M = {}
 
@@ -110,7 +111,13 @@ local function has_cursors()
 end
 
 -- what may be typed while text is selected, besides a count and a register
-local MOTIONS = { "w", "b", "l", "L" }
+-- declared once: `setup` maps these and the watcher lets them through
+local MOTIONS = {
+  w = { step = 1, desc = "Select next word" },
+  b = { step = -1, desc = "Select previous word" },
+  l = { step = 1, find = true, desc = "Select up to char" },
+  L = { step = -1, find = true, desc = "Select back up to char" },
+}
 
 -- "done" when `typed` is a whole selection key, "partial" when it could become one
 local function judge(typed, saved)
@@ -128,11 +135,11 @@ local function judge(typed, saved)
     return "partial"
   end
 
-  if saved[rest] ~= nil or vim.tbl_contains(MOTIONS, rest) then
+  if saved[rest] ~= nil or MOTIONS[rest] then
     return "done"
   end
 
-  for _, lhs in ipairs(vim.list_extend(vim.tbl_keys(saved), MOTIONS)) do
+  for _, lhs in ipairs(vim.list_extend(vim.tbl_keys(saved), vim.tbl_keys(MOTIONS))) do
     if vim.startswith(lhs, rest) then
       return "partial"
     end
@@ -433,12 +440,14 @@ function undo_find()
 end
 
 function M.setup()
-  map({
-    { "w", word_motion(1, "w"), { desc = "Select next word" } },
-    { "b", word_motion(-1, "b"), { desc = "Select previous word" } },
-    { "l", find_motion(1, "l"), { desc = "Select up to char" } },
-    { "L", find_motion(-1, "L"), { desc = "Select back up to char" } },
-  }, nil, { modes = "n", silent = false })
+  local maps = {}
+
+  for key, motion in pairs(MOTIONS) do
+    local build = motion.find and find_motion or word_motion
+    table.insert(maps, { key, build(motion.step, key), { desc = motion.desc } })
+  end
+
+  map(maps, nil, { modes = "n", silent = false })
 
   local group = vim.api.nvim_create_augroup("config_select", { clear = true })
 

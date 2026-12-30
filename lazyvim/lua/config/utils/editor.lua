@@ -4,8 +4,8 @@ function M.move_to_start_of_word()
   local row, col = unpack(vim.api.nvim_win_get_cursor(0))
   local line = vim.api.nvim_get_current_line()
 
-  if line:sub(col + 1, col + 1):match("%w") then
-    local s, _ = string.find(line:sub(1, col + 1), "%f[%w]%w*$")
+  if line:sub(col + 1, col + 1):match("[%w_]") then
+    local s, _ = string.find(line:sub(1, col + 1), "%f[%w_][%w_]*$")
 
     if s and s - 1 ~= col then
       vim.api.nvim_win_set_cursor(0, { row, s - 1 })
@@ -36,7 +36,7 @@ end
 
 --- Run a command in a terminal in a new tab. Arguments reach the program as they are.
 ---@param argv string[]
----@param opts? { pager?: string } pipe all output into this
+---@param opts? { cwd?: string, pager?: string, on_exit?: fun() } pager: pipe all output into this
 function M.term_cmd(argv, opts)
   local cmd = table.concat(vim.tbl_map(quote, argv), " ")
 
@@ -47,7 +47,13 @@ function M.term_cmd(argv, opts)
   vim.cmd("tabnew")
   vim.cmd("LualineRenameTab " .. cmd)
   -- not `:terminal`, which expands % and # in the command, quoted or not
-  vim.fn.jobstart(cmd, { term = true })
+  vim.fn.jobstart(cmd, {
+    term = true,
+    cwd = opts and opts.cwd,
+    on_exit = opts and opts.on_exit and function()
+      opts.on_exit()
+    end,
+  })
   vim.cmd("startinsert")
 end
 

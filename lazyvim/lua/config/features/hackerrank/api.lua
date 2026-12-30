@@ -1,4 +1,6 @@
 -- curl against HackerRank's web endpoints. The cookie and CSRF token go in on stdin, never in argv.
+local exec = require("config.utils.exec")
+
 local M = {}
 
 local SITE = "https://www.hackerrank.com"
@@ -109,21 +111,38 @@ local function curl(method, path, cookie, token, body, cb)
     vim.list_extend(argv, { "-H", "Content-Type: application/json", "--data-binary", "@" .. body_file })
   end
 
-  vim.system(argv, { stdin = table.concat(config, "\n") .. "\n", text = true }, function(res)
-    vim.schedule(function()
-      if body_file then
-        os.remove(body_file)
-      end
+  local function split(out)
+    local text, status = out:match("^(.*)\n(%d+)$")
 
-      local text, status = (res.stdout or ""):match("^(.*)\n(%d+)$")
+    if not text then
+      return nil, "no HTTP status in the answer"
+    end
 
-      if res.code ~= 0 or not text then
-        return cb(nil, "network: " .. vim.trim(res.stderr or ""))
-      end
+    return { text = text, status = tonumber(status) }
+  end
 
-      cb(M.decode(tonumber(status), text))
-    end)
+  exec.query(argv, { stdin = table.concat(config, "\n") .. "\n", parse = split }, function(answer, err)
+    if body_file then
+      os.remove(body_file)
+    end
+
+    if not answer then
+      return cb(nil, "network: " .. err)
+    end
+
+    cb(M.decode(answer.status, answer.text))
   end)
+end
+
+-- most answers wrap what was asked for in `model`; without one there is nothing to use
+local function unwrap(missing, cb)
+  return function(data, err)
+    if not data or not data.model then
+      return cb(nil, err or missing)
+    end
+
+    cb(data.model)
+  end
 end
 
 --- A path under /rest/ or /prefetch_data is taken from the site root, others from the contest.
@@ -137,9 +156,9 @@ function M.request(method, path, body, cb, cookie)
     return curl(method, path, cookie, nil, body, cb)
   end
 
-  curl("GET", "/hackers/me", cookie, nil, nil, function(me, me_err)
-    if not me or not me.model then
-      return cb(nil, me_err or "expired")
+  local check = unwrap("expired", function(me, me_err)
+    if not me then
+      return cb(nil, me_err)
     end
 
     curl("GET", "/prefetch_data?contest_slug=master", cookie, nil, nil, function(data, err)
@@ -150,6 +169,21 @@ function M.request(method, path, body, cb, cookie)
       curl(method, path, cookie, data._csrf_token, body, cb)
     end)
   end)
+
+  curl("GET", "/hackers/me", cookie, nil, nil, check)
+end
+
+--- Like `request`, for answers that wrap the result in `model`.
+---@param missing string the error when the site answers without one
+---@param cb fun(model?: table, err?: string)
+function M.model(method, path, body, missing, cb, cookie)
+  M.request(method, path, body, unwrap(missing, cb), cookie)
+end
+
+--- Who is logged in. "expired" when the site answers but nobody is.
+---@param cb fun(user?: table, err?: string)
+function M.me(cb, cookie)
+  M.model("GET", "/hackers/me", nil, "expired", cb, cookie)
 end
 
 return M

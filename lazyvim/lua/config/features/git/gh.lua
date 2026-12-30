@@ -1,21 +1,16 @@
 -- GitHub CLI operations: PR picker and PR actions. Create PR, reviewers and accounts live next door.
-local exec = require("config.utils.exec")
 local input = require("config.utils.input")
-local editor = require("config.utils.editor")
 local pickers = require("config.utils.picker")
-local exec_async = exec.exec_async
 local custom_input = input.custom_input
 local editor_input = input.editor_input
 local HL = input.HL
 local prs = require("config.features.git.prs")
-local change = require("config.features.git.change")
+local repository = require("config.features.git.repo")
 local pr_logic = require("config.features.git.pr")
-local shared = require("config.features.git.utils")
 local account = require("config.features.git.account")
-local context = require("config.features.git.context")
 local reviewers = require("config.features.git.reviewers")
 local pr_create = require("config.features.git.pr_create")
-local notify_opts = shared.notify_opts
+local notify_opts = require("config.features.git.context").notify_opts
 
 local M = {}
 
@@ -27,22 +22,8 @@ local PR_FILTERS = {
   { name = "Closed", search = "is:closed is:unmerged", state = "all" },
 }
 
-local PR_STATE_HLS = {
-  CLEAN = HL.ok,
-  DIRTY = HL.err,
-  BLOCKED = HL.err,
-  BEHIND = HL.warn,
-  UNSTABLE = HL.warn,
-}
-
-local PR_REVIEW_HLS = {
-  APPROVED = HL.ok,
-  CHANGES_REQUESTED = HL.err,
-  REVIEW_REQUIRED = HL.warn,
-}
-
-local function mutate_pr(cmd, words)
-  change("remote", cmd, words)
+local function mutate_pr(pr, cmd, words)
+  pr.repo.change("remote", cmd, words)
 end
 
 local PR_ACTIONS = {
@@ -50,7 +31,7 @@ local PR_ACTIONS = {
     text = "󰿄 Checkout",
     hl = HL.ok,
     run = function(pr)
-      change("local", { "gh", "pr", "checkout", pr.id }, {
+      pr.repo.change("local", { "gh", "pr", "checkout", pr.id }, {
         info_label = "Checking out " .. pr.label .. "...",
         success_label = "Checked out: " .. pr.label,
         failed_label = "Failed to checkout: ",
@@ -61,7 +42,7 @@ local PR_ACTIONS = {
     text = "󰊯 Open browser",
     hl = HL.info,
     run = function(pr)
-      exec_async({ "gh", "pr", "view", pr.id, "--web" }, {
+      pr.repo.run({ "gh", "pr", "view", pr.id, "--web" }, {
         notify = notify_opts,
         suppress_notify = true,
         failed_label = "Failed to open browser: ",
@@ -80,11 +61,11 @@ local PR_ACTIONS = {
     text = " View diff",
     hl = HL.info,
     run = function(pr)
-      change("local", { "gh", "pr", "checkout", pr.id }, {
+      pr.repo.change("local", { "gh", "pr", "checkout", pr.id }, {
         quiet = true,
         failed_label = "Failed to checkout for diff: ",
         after = function()
-          vim.cmd("DiffviewOpen " .. pr.baseRefName .. "...HEAD")
+          pr.repo.diff(pr.baseRefName .. "...HEAD")
         end,
       })
     end,
@@ -93,7 +74,7 @@ local PR_ACTIONS = {
     text = " Merge",
     hl = HL.warn,
     run = function(pr)
-      mutate_pr({ "gh", "pr", "merge", pr.id, "--merge" }, {
+      mutate_pr(pr, { "gh", "pr", "merge", pr.id, "--merge" }, {
         info_label = "Merging " .. pr.label .. "...",
         success_label = "Merged: " .. pr.label,
         failed_label = "Failed to merge: ",
@@ -104,7 +85,7 @@ local PR_ACTIONS = {
     text = " Merge squash",
     hl = HL.warn,
     run = function(pr)
-      mutate_pr({ "gh", "pr", "merge", pr.id, "--squash" }, {
+      mutate_pr(pr, { "gh", "pr", "merge", pr.id, "--squash" }, {
         info_label = "Squash merging " .. pr.label .. "...",
         success_label = "Squash merged: " .. pr.label,
         failed_label = "Failed to squash merge: ",
@@ -115,7 +96,7 @@ local PR_ACTIONS = {
     text = " Approve",
     hl = HL.ok,
     run = function(pr)
-      mutate_pr({ "gh", "pr", "review", pr.id, "--approve" }, {
+      mutate_pr(pr, { "gh", "pr", "review", pr.id, "--approve" }, {
         success_label = "Approved: " .. pr.label,
         failed_label = "Failed to approve: ",
       })
@@ -129,7 +110,7 @@ local PR_ACTIONS = {
         if body == "" then
           return
         end
-        mutate_pr({ "gh", "pr", "comment", pr.id, "--body", body }, {
+        mutate_pr(pr, { "gh", "pr", "comment", pr.id, "--body", body }, {
           success_label = "Comment added to: " .. pr.label,
           failed_label = "Failed to add comment: ",
         })
@@ -144,7 +125,7 @@ local PR_ACTIONS = {
         if not title or title == "" then
           return
         end
-        mutate_pr({ "gh", "pr", "edit", pr.id, "--title", title }, {
+        mutate_pr(pr, { "gh", "pr", "edit", pr.id, "--title", title }, {
           success_label = "Title updated: " .. pr.label,
           failed_label = "Failed to update title: ",
         })
@@ -157,7 +138,7 @@ local PR_ACTIONS = {
     run = function(pr)
       local default_lines = vim.split(pr.body or "", "\n", { plain = true })
       editor_input("  PR Body — <C-CR> confirm ", default_lines, function(body)
-        mutate_pr({ "gh", "pr", "edit", pr.id, "--body", body }, {
+        mutate_pr(pr, { "gh", "pr", "edit", pr.id, "--body", body }, {
           success_label = "Body updated: " .. pr.label,
           failed_label = "Failed to update body: ",
         })
@@ -168,11 +149,11 @@ local PR_ACTIONS = {
     text = " Edit reviewers",
     hl = HL.ident,
     run = function(pr)
-      reviewers.select("󰭖 Edit reviewers · " .. ("#" .. pr.id), function(reviewers)
+      pr.repo.pick_reviewers("󰭖 Edit reviewers · " .. ("#" .. pr.id), function(reviewers)
         if reviewers == "" then
           return
         end
-        mutate_pr({ "gh", "pr", "edit", pr.id, "--add-reviewer", reviewers }, {
+        mutate_pr(pr, { "gh", "pr", "edit", pr.id, "--add-reviewer", reviewers }, {
           success_label = "Reviewers updated: " .. pr.label,
           failed_label = "Failed to update reviewers: ",
         })
@@ -183,7 +164,7 @@ local PR_ACTIONS = {
     text = " Close PR",
     hl = HL.err,
     run = function(pr)
-      mutate_pr({ "gh", "pr", "close", pr.id }, {
+      mutate_pr(pr, { "gh", "pr", "close", pr.id }, {
         info_label = "Closing " .. pr.label .. "...",
         success_label = "Closed: " .. pr.label,
         failed_label = "Failed to close: ",
@@ -194,7 +175,7 @@ local PR_ACTIONS = {
     text = " Convert to draft",
     hl = HL.muted,
     run = function(pr)
-      mutate_pr({ "gh", "pr", "ready", pr.id, "--undo" }, {
+      mutate_pr(pr, { "gh", "pr", "ready", pr.id, "--undo" }, {
         success_label = "Converted to draft: " .. pr.label,
         failed_label = "Failed to convert to draft: ",
       })
@@ -204,7 +185,7 @@ local PR_ACTIONS = {
     text = " Ready to review",
     hl = HL.ok,
     run = function(pr)
-      mutate_pr({ "gh", "pr", "ready", pr.id }, {
+      mutate_pr(pr, { "gh", "pr", "ready", pr.id }, {
         success_label = "Marked ready for review: " .. pr.label,
         failed_label = "Failed to mark ready: ",
       })
@@ -214,18 +195,18 @@ local PR_ACTIONS = {
     text = " View checks",
     hl = HL.info,
     run = function(pr)
-      editor.term_cmd({ "gh", "pr", "checks", pr.id, "--watch" })
+      pr.repo.terminal({ "gh", "pr", "checks", pr.id, "--watch" })
     end,
   },
   {
     text = " Request changes",
     hl = HL.err,
     run = function(pr)
-      editor_input("  PR Body — <C-CR> confirm ", {}, function(body)
+      editor_input("  Request changes — <C-CR> confirm ", {}, function(body)
         if body == "" then
           return
         end
-        mutate_pr({ "gh", "pr", "review", pr.id, "--request-changes", "--body", body }, {
+        mutate_pr(pr, { "gh", "pr", "review", pr.id, "--request-changes", "--body", body }, {
           success_label = "Requested changes: " .. pr.label,
           failed_label = "Failed to request changes: ",
         })
@@ -240,7 +221,7 @@ local PR_ACTIONS = {
         if not lbl or lbl == "" then
           return
         end
-        mutate_pr({ "gh", "pr", "edit", pr.id, "--add-label", lbl }, {
+        mutate_pr(pr, { "gh", "pr", "edit", pr.id, "--add-label", lbl }, {
           success_label = "Label(s) added: " .. pr.label,
           failed_label = "Failed to add label: ",
         })
@@ -251,7 +232,7 @@ local PR_ACTIONS = {
     text = "󰑓 Reopen",
     hl = HL.ok,
     run = function(pr)
-      mutate_pr({ "gh", "pr", "reopen", pr.id }, {
+      mutate_pr(pr, { "gh", "pr", "reopen", pr.id }, {
         success_label = "Reopened: " .. pr.label,
         failed_label = "Failed to reopen: ",
       })
@@ -261,13 +242,14 @@ local PR_ACTIONS = {
 
 local function show_pr_actions(pr_item)
   local pr = pr_item._pr
+  local repo = repository.at(pr.root)
 
   -- `gh pr view --json` has no review threads; only the GraphQL API does
   local query = "query($owner: String!, $name: String!, $number: Int!) {"
     .. " repository(owner: $owner, name: $name) { pullRequest(number: $number) {"
     .. " reviewThreads(first: 100) { nodes { isResolved isOutdated } } } } }"
 
-  exec.run({
+  local cmd = {
     "gh",
     "api",
     "graphql",
@@ -279,21 +261,10 @@ local function show_pr_actions(pr_item)
     "name={repo}",
     "-F",
     "number=" .. pr.number,
-  }, {}, function(result)
-    local unresolved = 0
+  }
 
-    if result.code == 0 then
-      unresolved = pr_logic.unresolved_threads(result.stdout)
-    end
-
-    local merge_icon = pr_logic.MERGE_STATE_ICONS[pr.mergeStateStatus or ""] or "?"
-    local unresolved_str = unresolved > 0 and (" · " .. unresolved .. " unresolved 󰅺") or ""
-    local title = string.format(" #%d · %s %s%s", pr.number, merge_icon, pr.mergeStateStatus or "?", unresolved_str)
-    local title_hl = PR_STATE_HLS[pr.mergeStateStatus or ""] or HL.info
-
-    if pr.isDraft then
-      title_hl = HL.muted
-    end
+  repo.gh_query(cmd, { parse = pr_logic.unresolved_threads }, function(count)
+    local title, title_hl = pr_logic.title(pr, count or 0)
 
     -- reuse the preview already rendered by format_pr_items
     local items = {}
@@ -302,7 +273,11 @@ local function show_pr_actions(pr_item)
       table.insert(items, { text = a.text, hl = a.hl, run = a.run, preview = pr_item.preview })
     end
 
-    local ctx = vim.tbl_extend("force", pr, { id = tostring(pr.number), label = "#" .. pr.number .. " " .. pr.title })
+    local ctx = vim.tbl_extend(
+      "force",
+      pr,
+      { repo = repo, id = tostring(pr.number), label = "#" .. pr.number .. " " .. pr.title }
+    )
 
     pickers.action_menu(items, ctx, nil, {
       title = { { title, title_hl } },
@@ -314,58 +289,33 @@ local function show_pr_actions(pr_item)
   end)
 end
 
-local open_gh_pr = pickers.cached_picker({
+local open_gh_pr = pickers.resource_list({
   name = "PRs",
   notify = notify_opts,
-  resource = prs,
+  source = pickers.cached(prs),
   filters = PR_FILTERS,
   title = "  PRs",
   layout = { fullscreen = true, preview = true, preview_ratio = 0.5 },
   items = pr_logic.items,
   format = function(item, _)
-    local pr = item._pr
-
-    local status_hl = PR_STATE_HLS[pr.mergeStateStatus or ""] or HL.muted
-
-    if pr.isDraft then
-      status_hl = HL.muted
-    end
-
-    local review_hl = PR_REVIEW_HLS[pr.reviewDecision or ""] or HL.muted
-
-    local draft_icon = pr.isDraft and " " or " "
-    local review_icon = pr_logic.REVIEW_DECISION_ICONS[pr.reviewDecision] or " "
-    local merge_icon = pr_logic.MERGE_STATE_ICONS[pr.mergeStateStatus] or "?"
-
-    return {
-      { draft_icon .. " ", status_hl },
-      { merge_icon .. " ", status_hl },
-      { string.format("%-5d ", pr.number), "DiagnosticInfo" },
-      { string.format("%-55s  ", pr.title:sub(1, 55)), "Normal" },
-      { review_icon .. " ", review_hl },
-      { " " .. pr.author.login:sub(1, 25), "Function" },
-    }
+    return pr_logic.row(item._pr)
   end,
   on_confirm = show_pr_actions,
 })
 
-M.gh_pr_picker = context.as_account(open_gh_pr)
+M.gh_pr_picker = open_gh_pr
 
 M.gh_switch_account = account.switch_account
 
-M.create_pr = context.as_account(function()
+function M.create_pr()
   pr_create.run(function()
-    prs.drop()
     vim.schedule(open_gh_pr)
   end)
-end)
+end
 
 function M.warm_gh_cache()
   account.warm_cache()
-  -- collaborators fetched under another account would be cached as this repo's
-  account.when_matching(function()
-    reviewers.collaborators.get(function() end)
-  end)
+  reviewers.collaborators.warm()
 end
 
 return M

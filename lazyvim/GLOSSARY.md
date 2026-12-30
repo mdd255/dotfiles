@@ -1,3 +1,15 @@
 # Glossary
 
-**Mutation**: a command that changes what a picker shows, so what it made stale must be dropped or reopened. Terminal commands and one-off commands are not mutations.
+**Change**: a command that makes cached data stale, stated by the kind of what is stale.
+
+**Mutation**: a change that also reopens a picker. Terminal commands and one-off commands are not mutations: they are changes that only drop.
+
+**Resource list**: a picker over loaded items (a cached resource or any other source), with filters, refresh and its own keys, that a change to its items can reopen: confirming a choice hands on the way to reopen it.
+
+**Repo account**: the GitHub login that matches the repo's git user name, under which GitHub data is read and changed. When it cannot be used, reads go ahead with a warning and changes made to GitHub through `gh` are refused.
+
+**Item source**: what a form field offers to complete with. A form asks it once, and again only when a field it depends on changes. A source that fails to load is not one with no items: only the latter refuses a choice.
+
+**Field kind**: what a form field's value is: a choice (one item), a list (comma separated items) or text (anything, kept as typed, items are hints).
+
+**Flow repo**: the repo a GitHub flow was opened in. Everything the flow reads and changes is there, wherever Neovim is by then. A record listed from a repo carries it, and its actions act through the flow repo of that record.

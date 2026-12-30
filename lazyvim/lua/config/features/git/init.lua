@@ -2,7 +2,10 @@
 --   git.lua:       git command operations
 --   gh.lua:        PR picker and PR actions
 --   actions.lua:   GitHub Actions (required directly, not merged here)
+--   change.lua:    what each kind of change makes stale
+--   repo_gh.lua: reading and changing GitHub under the repo account
 --   account.lua, reviewers.lua, pr_create.lua: parts of the GitHub side
---   utils.lua, branches.lua, pr.lua, diffview.lua: helpers
+--   prs.lua, runs.lua: cached lists; pr.lua, run.lua: how one record is shown
+--   branches.lua, diffview.lua: helpers
 -- "error" makes a name collision between the two modules fail loudly.
 return vim.tbl_extend("error", require("config.features.git.git"), require("config.features.git.gh"))

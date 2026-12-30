@@ -1,15 +1,24 @@
 -- Persisted args history, script order and last run.
 
-local packages_logic = require("config.features.package-json.utils")
-local read_json = require("config.features.package-json.project").read_json
-
 local M = {}
 
 local HISTORY_FILE = vim.fn.stdpath("data") .. "/pkgjson_args_history.json"
 local MAX_HISTORY = 20
 
 local function load_history()
-  return read_json(HISTORY_FILE) or {}
+  local f = io.open(HISTORY_FILE, "r")
+
+  if not f then
+    return {}
+  end
+
+  local content = f:read("*a")
+  f:close()
+
+  -- a damaged file only loses the history
+  local ok, data = pcall(vim.json.decode, content)
+
+  return ok and type(data) == "table" and data or {}
 end
 
 local function save_history(h)
@@ -18,6 +27,22 @@ local function save_history(h)
   if f then
     f:write(vim.json.encode(h))
     f:close()
+  end
+end
+
+--- Move `entry` to the front of `list`, without duplicates, keeping at most `max`.
+local function push_history(list, entry, max)
+  for i, v in ipairs(list) do
+    if v == entry then
+      table.remove(list, i)
+      break
+    end
+  end
+
+  table.insert(list, 1, entry)
+
+  while #list > max do
+    table.remove(list)
   end
 end
 
@@ -40,14 +65,43 @@ function M.record(root, script, args)
   if args ~= "" then
     local key = script_key(root, script)
     h[key] = h[key] or {}
-    packages_logic.push_history(h[key], args, MAX_HISTORY)
+    push_history(h[key], args, MAX_HISTORY)
   end
 
   h[order_key(root)] = h[order_key(root)] or {}
-  packages_logic.push_history(h[order_key(root)], script, MAX_HISTORY)
+  push_history(h[order_key(root)], script, MAX_HISTORY)
   h[last_key(root)] = { script, args }
 
   save_history(h)
+end
+
+--- Most recently run scripts first, the rest alphabetically.
+---@param items { name: string }[] sorted in place
+---@param order string[]
+function M.sort_scripts(items, order)
+  local rank = {}
+
+  for i, name in ipairs(order) do
+    rank[name] = i
+  end
+
+  table.sort(items, function(a, b)
+    local ra, rb = rank[a.name], rank[b.name]
+
+    if ra and rb then
+      return ra < rb
+    end
+
+    if ra then
+      return true
+    end
+
+    if rb then
+      return false
+    end
+
+    return a.name < b.name
+  end)
 end
 
 ---Scripts of the project, most recently run first.

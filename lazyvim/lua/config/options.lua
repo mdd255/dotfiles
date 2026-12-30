@@ -21,7 +21,6 @@ vim.opt.undofile = true
 
 vim.opt.mouse = ""
 vim.opt.wrap = false
-vim.g.diffview_active = false
 vim.opt.spell = false
 vim.opt.signcolumn = "yes"
 vim.opt.statuscolumn = "%=%l%s"

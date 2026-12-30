@@ -36,7 +36,7 @@ t<key>                 # LSP commands (localleader is 't')
 │   │   ├── lazy.lua           # Plugin manager setup
 │   │   ├── utils/             # Shared helpers (layout, input, editor, keymap, picker, exec, form)
 │   │   ├── features/          # docker, flash, git, lsp, package-json, hackerrank, preselect,
-│   │   │                      # scratchpad, substitute, updater
+│   │   │                      # claude, substitute, updater
 │   │   ├── color.lua          # Color definitions
 │   │   ├── linux.lua          # Linux-specific setup
 │   │   ├── macos.lua          # macOS GUI setup

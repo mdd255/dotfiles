@@ -2,32 +2,22 @@
 local exec = require("config.utils.exec")
 local pickers = require("config.utils.picker")
 local cache = require("config.cache")
-local shared = require("config.features.git.utils")
-local notify_opts = shared.notify_opts
-local GH_TTL_MS = shared.GH_TTL_MS
+local notify_opts = require("config.features.git.context").notify_opts
+local GH_TTL_MS = 5 * 60 * 60 * 1000 -- 5h
 
 local M = {}
 
 local gh_accounts = cache.resource({
   name = "gh.accounts",
+  label = "GitHub accounts",
+  notify = notify_opts,
   ttl = GH_TTL_MS,
   fetch = function(callback)
-    exec.run({ "gh", "auth", "status" }, {}, function(result)
-      if result.code ~= 0 then
-        vim.notify(
-          "Failed to get GitHub accounts: " .. (result.stderr or "unknown error"),
-          vim.log.levels.ERROR,
-          notify_opts
-        )
-
-        callback(nil)
-        return
-      end
-
+    local function parse(out)
       local seen = {}
       local accounts = {}
 
-      for line in (result.stdout or ""):gmatch("[^\r\n]+") do
+      for line in out:gmatch("[^\r\n]+") do
         local account = line:match(" account (%S+) %(")
 
         if account and not seen[account] then
@@ -37,106 +27,161 @@ local gh_accounts = cache.resource({
       end
 
       if #accounts == 0 then
-        vim.notify("No GitHub accounts found", vim.log.levels.WARN, notify_opts)
-        callback(nil)
-        return
+        return nil, "no accounts found"
       end
 
-      callback(accounts)
-    end)
+      return accounts
+    end
+
+    exec.query({ "gh", "auth", "status" }, { parse = parse }, callback)
   end,
 })
+
+local last_login
+
+--- Ask gh who it is. The only lookup there is: a login other than the last one seen, even one
+--- switched to in a terminal, drops what was fetched under that one.
+---@param callback fun(login: string, err?: string) "" when gh cannot say
+local function ask_login(callback)
+  exec.query({ "gh", "api", "user", "-q", ".login" }, {}, function(out, err)
+    local login = out or ""
+
+    if login ~= "" then
+      local changed = last_login ~= nil and login ~= last_login
+      last_login = login
+
+      if changed then
+        cache.drop_account()
+      end
+    end
+
+    callback(login, err)
+  end)
+end
 
 local current_login = cache.resource({
   name = "gh.current_login",
   ttl = GH_TTL_MS,
   account = true,
   fetch = function(callback)
-    exec.run({ "gh", "api", "user", "-q", ".login" }, {}, function(result)
+    ask_login(function(login)
       -- nil on failure so the short negative TTL applies instead of caching "" for GH_TTL_MS
-      local login = result.code == 0 and (result.stdout or ""):gsub("%s+", "") or nil
-      callback(login)
+      callback(login ~= "" and login or nil)
     end)
   end,
 })
 
 local fetch_current_login = current_login.get
 
-function M.ensure_gh_account(callback)
-  exec.run({ "git", "config", "user.name" }, { text = true }, function(git_result)
-    if git_result.code ~= 0 then
-      callback()
-      return
+-- asking who gh is costs a request, so an answer that matched is trusted for a moment
+local VERIFIED_MS = 10 * 1000
+local verified = {}
+
+---@param callback fun(name: string) "" when none is set
+local function repo_git_user(root, callback)
+  exec.query({ "git", "config", "user.name" }, { cwd = root }, function(name)
+    callback(name or "")
+  end)
+end
+
+---@param callback fun()
+---@param root? string the repo whose git user counts; the current one by default
+---@param on_unusable? fun() called instead of `callback` when that account cannot be used;
+--- without it the callback runs anyway, after a warning
+function M.ensure_gh_account(callback, root, on_unusable)
+  root = root or cache.root()
+
+  if verified[root] and cache.now() - verified[root] < VERIFIED_MS then
+    callback()
+    return
+  end
+
+  local function matched()
+    verified[root] = cache.now()
+    callback()
+  end
+
+  local function unusable(message, level)
+    if on_unusable then
+      message = message .. " — command not run"
     end
 
-    local git_user = vim.trim(git_result.stdout or "")
+    Snacks.notify(message, { level = level or vim.log.levels.WARN, title = "gh auth" })
 
+    local proceed = on_unusable or callback
+    proceed()
+  end
+
+  repo_git_user(root, function(git_user)
     if git_user == "" then
       callback()
       return
     end
 
-    exec.run({ "gh", "api", "user", "-q", ".login" }, { text = true }, function(gh_result)
-      if gh_result.code ~= 0 then
-        Snacks.notify(
-          "gh auth check failed, skipping account switch: " .. vim.trim(gh_result.stderr or ""),
-          { level = vim.log.levels.WARN, title = "gh auth" }
-        )
-        callback()
+    ask_login(function(gh_user, err)
+      if err then
+        unusable("gh auth check failed: " .. err)
         return
       end
 
-      local gh_user = vim.trim(gh_result.stdout or "")
+      if gh_user == git_user then
+        matched()
+        return
+      end
 
-      if gh_user == "" or gh_user == git_user then
-        callback()
+      if gh_user == "" then
+        unusable("gh auth check failed: no login")
         return
       end
 
       exec.run({ "gh", "auth", "switch", "--user", git_user }, { text = true }, function(switch_result)
         if switch_result.code ~= 0 then
-          Snacks.notify(
-            string.format("gh switch failed: '%s' not found", git_user),
-            { level = vim.log.levels.WARN, title = "gh auth" }
-          )
-          callback()
+          unusable(string.format("gh switch failed: '%s' not found", git_user))
           return
         end
 
+        -- the switch is global: no repo trusted before it can be trusted now
+        verified = {}
+
         -- gh auth switch can exit 0 without changing who API calls use
         -- (e.g. GH_TOKEN/GITHUB_TOKEN env var pins the account) so verify.
-        exec.run({ "gh", "api", "user", "-q", ".login" }, { text = true }, function(verify_result)
-          local verified_user = vim.trim(verify_result.stdout or "")
-
-          if verify_result.code == 0 and verified_user == git_user then
-            cache.drop_account()
-
-            Snacks.notify(
-              string.format("gh: %s → %s", gh_user, git_user),
-              { level = vim.log.levels.INFO, title = "gh auth" }
-            )
-          else
-            Snacks.notify(
+        ask_login(function(verified_user)
+          if verified_user ~= git_user then
+            unusable(
               string.format(
                 "gh switch reported success but still authenticated as '%s' — check GH_TOKEN/GITHUB_TOKEN env var",
                 verified_user ~= "" and verified_user or gh_user
               ),
-              { level = vim.log.levels.ERROR, title = "gh auth" }
+              vim.log.levels.ERROR
             )
+            return
           end
 
-          callback()
+          Snacks.notify(
+            string.format("gh: %s → %s", gh_user, git_user),
+            { level = vim.log.levels.INFO, title = "gh auth" }
+          )
+          matched()
         end)
       end)
     end)
   end)
 end
 
---- Run `callback` only if gh already is the repo's git user (or none is set). Never switches.
-function M.when_matching(callback)
-  exec.run({ "git", "config", "user.name" }, { text = true }, function(git_result)
-    local git_user = git_result.code == 0 and vim.trim(git_result.stdout or "") or ""
+--- The gh login if already cached, else nil. Never waits: asks in the background for next time.
+function M.known_login()
+  local login = current_login.peek()
 
+  if login == nil then
+    fetch_current_login(function() end)
+  end
+
+  return login
+end
+
+--- Run `callback` only if gh already is the repo's git user (or none is set). Never switches.
+function M.when_matching(callback, root)
+  repo_git_user(root, function(git_user)
     if git_user == "" then
       callback()
       return
@@ -151,16 +196,7 @@ function M.when_matching(callback)
 end
 
 function M.switch_account()
-  if not gh_accounts.is_cached() then
-    vim.notify("Loading github accounts...", vim.log.levels.INFO, notify_opts)
-  end
-
-  gh_accounts.get(function(accounts)
-    if not accounts then
-      vim.notify("No GitHub account data (fetch failed, retry in a minute)", vim.log.levels.WARN, notify_opts)
-      return
-    end
-
+  gh_accounts.load(function(accounts)
     fetch_current_login(function(current_login)
       current_login = current_login or ""
 
@@ -185,7 +221,10 @@ function M.switch_account()
           info_label = "Switching to " .. item.text .. "...",
           success_label = "Switched to " .. item.text,
           failed_label = "Failed to switch account: ",
-          on_success = cache.drop_account,
+          on_success = function()
+            verified = {}
+            cache.drop_account()
+          end,
         })
       end, {
         title = { { "  GH Account (" .. current_login .. ") ", "DiagnosticWarn" } },
@@ -199,7 +238,5 @@ function M.warm_cache()
   gh_accounts.get(function() end)
   fetch_current_login(function() end)
 end
-
-M.fetch_current_login = fetch_current_login
 
 return M

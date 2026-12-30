@@ -8,6 +8,7 @@ local term_cmd = editor.term_cmd
 local HL = input.HL
 local custom_input = input.custom_input
 local docker_logic = require("config.features.docker.utils")
+local change = require("config.features.docker.change")
 local notify_opts = docker_logic.notify_opts
 local M = {}
 
@@ -36,7 +37,7 @@ function M.docker_build()
       },
     },
     on_submit = function(d)
-      term_cmd({ "docker", "build", "-t", d.tag, "-f", d.dockerfile, "." })
+      change.terminal("images", { "docker", "build", "-t", d.tag, "-f", d.dockerfile, "." })
     end,
   })
 end
@@ -70,9 +71,11 @@ function M.docker_compose_up()
         info_label = "Running docker compose up " .. table.concat(opt.args, " ") .. "...",
         success_label = "Compose up done",
         failed_label = "Compose up failed: ",
+        on_success = change.changed("both"),
+        on_failure = change.changed("both"), -- it may have got partway
       })
     else
-      term_cmd(base_args)
+      change.terminal("both", base_args)
     end
   end)
 end
@@ -86,6 +89,8 @@ function M.docker_compose_down()
       info_label = "Running docker compose down " .. table.concat(opt.args, " ") .. "...",
       success_label = "Compose down done",
       failed_label = "Compose down failed: ",
+      on_success = change.changed("containers"),
+      on_failure = change.changed("containers"),
     })
   end)
 end
@@ -95,18 +100,25 @@ function M.docker_compose_logs()
 end
 
 local PRUNE_OPTIONS = {
-  { text = "dangling images", args = { "image", "prune", "-f" }, hl = HL.warn },
-  { text = "all unused images", args = { "image", "prune", "-a", "-f" }, hl = HL.err },
-  { text = "stopped containers", args = { "container", "prune", "-f" }, hl = HL.warn },
+  { text = "dangling images", stale = "images", args = { "image", "prune", "-f" }, hl = HL.warn },
+  { text = "all unused images", stale = "images", args = { "image", "prune", "-a", "-f" }, hl = HL.err },
+  { text = "stopped containers", stale = "containers", args = { "container", "prune", "-f" }, hl = HL.warn },
   { text = "unused volumes", args = { "volume", "prune", "-f" }, hl = HL.err },
   { text = "build cache", args = { "builder", "prune", "-f" }, hl = HL.warn },
-  { text = "system (all unused)", args = { "system", "prune", "-f" }, hl = HL.err },
+  { text = "system (all unused)", stale = "both", args = { "system", "prune", "-f" }, hl = HL.err },
 }
 
 function M.docker_prune()
   pickers.menu_picker(PRUNE_OPTIONS, function(item)
     input.confirm_dangerous(" 󰧧 Prune " .. item.text .. "?", function()
-      term_cmd(vim.list_extend({ "docker" }, item.args))
+      local cmd = vim.list_extend({ "docker" }, item.args)
+
+      -- volumes and the build cache show in neither list
+      if item.stale then
+        change.terminal(item.stale, cmd)
+      else
+        term_cmd(cmd)
+      end
     end)
   end, { title = "   Prune ", height = 0.4 })
 end
@@ -116,7 +128,7 @@ function M.docker_pull()
     if not ref or ref == "" then
       return
     end
-    term_cmd({ "docker", "pull", ref })
+    change.terminal("images", { "docker", "pull", ref })
   end)
 end
 

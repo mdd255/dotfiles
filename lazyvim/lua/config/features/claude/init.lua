@@ -1,14 +1,43 @@
 ---@diagnostic disable: undefined-global
--- <C-Cr> in a claudecode terminal opens a scratch float; <C-Cr> again pastes it back.
+-- The Claude terminal: opening it for a directory, and its scratchpad. In it, <C-Cr> opens a
+-- scratch float and <C-Cr> again pastes the text back.
+local editor = require("config.utils.editor")
 local keymap = require("config.utils.keymap")
 
 local M = {}
+
+-- what marks a terminal as Claude's: the scratchpad key, the statusline and chrome go by it
+local FILETYPE = "claudecode"
+
+--- The launcher for a directory: some projects have their own.
+---@param cwd string
+function M.command(cwd)
+  local path = cwd:lower() .. "/"
+
+  if path:find("/abd/", 1, true) then
+    return "claude-abd"
+  elseif path:find("/accelerator-app/", 1, true) then
+    return "claude-app"
+  end
+
+  return "claude"
+end
+
+--- Open Claude in a new tab.
+function M.open()
+  editor.term_cmd({ M.command(vim.fn.getcwd()) })
+  local buf = vim.api.nvim_get_current_buf()
+
+  vim.schedule(function()
+    vim.bo[buf].filetype = FILETYPE
+  end)
+end
 
 ---@param group integer augroup for the FileType autocmd
 function M.setup(group)
   vim.api.nvim_create_autocmd("FileType", {
     group = group,
-    pattern = "claudecode",
+    pattern = FILETYPE,
     callback = function(ev)
       keymap.map("<C-Cr>", function()
         Snacks.scratch()

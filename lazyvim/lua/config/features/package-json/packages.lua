@@ -1,12 +1,7 @@
 local pickers = require("config.utils.picker")
-local mutation = require("config.utils.mutation")
 
-local packages_logic = require("config.features.package-json.utils")
 local project = require("config.features.package-json.project")
 local notify_opts = project.notify_opts
-local read_json = project.read_json
-local get_pkg_manager = project.get_pkg_manager
-local require_root = project.require_root
 
 local M = {}
 
@@ -22,8 +17,6 @@ local function open_url(url)
 end
 
 -- ── Packages ──────────────────────────────────────────────────────────────────
-
-local open_packages_picker
 
 local function yq(v)
   v = tostring(v == nil and "—" or v)
@@ -51,7 +44,7 @@ local PACKAGE_ACTIONS = {
   { text = " homepage", key = "homepage" },
 }
 
-local function run_package_action(action_key, packages, root, pm)
+local function run_package_action(action_key, packages, current, reopen)
   if action_key == "npm" then
     for _, p in ipairs(packages) do
       open_url("https://www.npmjs.com/package/" .. p.name)
@@ -69,74 +62,77 @@ local function run_package_action(action_key, packages, root, pm)
       return p.name
     end, packages)
 
-    local verb = action_key == "uninstall" and "Uninstalling" or "Updating"
-
-    local reopen = function()
-      open_packages_picker(root)
-    end
-
-    mutation.mutator(notify_opts, reopen)(packages_logic.mutate_cmd(pm, action_key, names), {
-      info_label = verb .. " " .. table.concat(names, ", ") .. "...",
-      success_label = action_key .. " done: " .. table.concat(names, ", "),
-      failed_label = "Failed to " .. action_key .. ": ",
-      cwd = root,
-    })
+    current:change(action_key, names, reopen)
   end
 end
 
----@param root string? project to show, default: the one of the current buffer
-open_packages_picker = function(root)
-  root = root or require_root()
-
-  if not root then
-    return
-  end
-
-  local pkg = read_json(root .. "/package.json")
-
-  if not pkg then
+--- The dependencies as rows, or nil with the reason already said.
+local function load_items(current)
+  if not current:package() then
     vim.notify("Cannot parse package.json", vim.log.levels.ERROR, notify_opts)
     return
   end
 
-  local items = project.dependencies(root, pkg)
+  local items = current:dependencies()
 
   if #items == 0 then
     vim.notify("No dependencies found", vim.log.levels.WARN, notify_opts)
     return
   end
 
-  local pm = get_pkg_manager(root)
-
   for _, p in ipairs(items) do
     p.text = string.format("%-32s %-14s", p.name, p.version)
     p.preview = { text = package_preview(p), ft = "yaml" }
   end
 
-  pickers.menu_picker(items, function(selected)
-    pickers.action_menu(PACKAGE_ACTIONS, selected, function(key, packages)
-      run_package_action(key, packages, root, pm)
-    end)
-  end, {
+  return items
+end
+
+local function packages_list(current)
+  return pickers.resource_list({
+    name = "packages",
+    notify = notify_opts,
+    source = {
+      load = function(_, on_data, on_fail)
+        local items = load_items(current)
+
+        if items then
+          on_data(items)
+        else
+          on_fail()
+        end
+      end,
+      -- read from disk on every load: nothing to forget
+      refresh = function() end,
+    },
+    title = function(items)
+      return { { string.format(" Packages · %s · %d deps", current.manager, #items), "DiagnosticInfo" } }
+    end,
+    layout = { width = 0.8, preview = true, preview_ratio = 0.5 },
+    multi = true,
+    items = function(items)
+      return items
+    end,
     format = function(item, _)
       return {
         { string.format("%-55s ", item.name), item.is_dev and "Comment" or "Function" },
         { string.format("%-14s ", item.version), "Text" },
       }
     end,
-    preview = "preview",
-    layout = {
-      title = { { string.format(" Packages · %s · %d deps", pm, #items), "DiagnosticInfo" } },
-      width = 0.8,
-      preview = true,
-      preview_ratio = 0.5,
-    },
-    multi = true,
+    on_confirm = function(selected, reopen)
+      pickers.action_menu(PACKAGE_ACTIONS, selected, function(key, packages)
+        run_package_action(key, packages, current, reopen)
+      end)
+    end,
   })
 end
 
 function M.pick_packages()
-  open_packages_picker()
+  local current = project.current()
+
+  if current then
+    packages_list(current)()
+  end
 end
 
 return M

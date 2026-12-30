@@ -1,0 +1,89 @@
+-- The repo a GitHub flow was opened in: what the flow reads and changes is there, wherever Neovim
+-- is by then.
+local cache = require("config.cache")
+local exec = require("config.utils.exec")
+local branches = require("config.features.git.branches")
+local change = require("config.features.git.change")
+local context = require("config.features.git.context")
+local repo_gh = require("config.features.git.repo_gh")
+local item_source = require("config.utils.item_source")
+local reviewers = require("config.features.git.reviewers")
+
+local M = {}
+
+--- Bind to the repo Neovim is in now.
+function M.open()
+  return M.at(cache.root())
+end
+
+--- Bind to the repo at `root`, such as the one a listed record came from.
+---@param root string
+function M.at(root)
+  local R = {}
+
+  --- exec.query in the repo, under git's own credentials.
+  function R.query(argv, callback)
+    exec.query(argv, { cwd = root }, callback)
+  end
+
+  --- exec.exec_async in the repo.
+  function R.exec(argv, opts)
+    exec.exec_async(argv, vim.tbl_extend("force", opts, { cwd = root }))
+  end
+
+  ---@param callback fun(branch: string) "" on a detached HEAD
+  function R.head(callback)
+    context.branch(callback, root)
+  end
+
+  ---@param callback fun(names: string[]?) local and origin's, each once; nil when git failed
+  function R.branches(callback)
+    branches.get_branches({ unique = true, root = root }, callback)
+  end
+
+  --- Item source of who can review.
+  R.collaborators = item_source.cached(reviewers.collaborators, nil, nil, root)
+
+  --- Pick reviewers; `callback` gets them comma separated, "" for none.
+  function R.pick_reviewers(title, callback)
+    reviewers.select(title, callback, root)
+  end
+
+  --- A change from a picker: `kind` says what it makes stale, see change.lua.
+  function R.change(kind, cmd, words)
+    change(kind, cmd, vim.tbl_extend("error", words, { cwd = root }))
+  end
+
+  --- Run a gh command that reads, under the repo account.
+  function R.run(argv, opts)
+    repo_gh.run(argv, root, opts)
+  end
+
+  --- The same, in a terminal.
+  function R.terminal(argv, opts)
+    repo_gh.terminal(argv, root, opts)
+  end
+
+  --- repo_gh.query in the repo.
+  function R.gh_query(argv, opts, callback)
+    repo_gh.query(argv, root, opts, callback)
+  end
+
+  function R.diff(range)
+    vim.cmd("DiffviewOpen -C" .. vim.fn.fnameescape(root) .. " " .. range)
+  end
+
+  --- Run `action`, which changes GitHub, under the repo account.
+  function R.ensure(action, on_refused)
+    repo_gh.ensure(action, root, on_refused)
+  end
+
+  --- Forget what a change on GitHub has made stale.
+  function R.stale()
+    change.stale("remote", root)
+  end
+
+  return R
+end
+
+return M

@@ -27,34 +27,59 @@ function M.run(cmd, opts, callback)
   return proc
 end
 
-function M.system_async(cmd, notify_opts, err_msg, parse_fn, run_opts)
-  return function(callback)
-    M.run(cmd, run_opts or {}, function(result)
-      if result.code ~= 0 then
-        local msg = err_msg
+-- what a parser is given is the raw output; it answers nil, and maybe why, when it cannot use it
+local PARSERS = {
+  text = vim.trim,
+  lines = function(out)
+    local lines = {}
 
-        if result.stderr and result.stderr ~= "" then
-          msg = msg .. ": " .. result.stderr
-        end
+    for line in out:gmatch("[^\r\n]+") do
+      lines[#lines + 1] = line
+    end
 
-        vim.notify(msg, vim.log.levels.ERROR, notify_opts)
-        callback(nil)
-        return
-      end
-      callback(parse_fn(result.stdout))
-    end)
-  end
-end
+    return lines
+  end,
+  json = function(out)
+    local data = vim.json.decode(out, { luanil = { object = true, array = true } })
 
-function M.safe_json_decode(str, err_label, notify_opts)
-  local ok, data = pcall(vim.json.decode, str or "[]")
+    if type(data) ~= "table" then
+      return nil, "not a JSON object or list"
+    end
 
-  if not ok or type(data) ~= "table" then
-    vim.notify(err_label, vim.log.levels.ERROR, notify_opts)
-    return nil
-  end
+    return data
+  end,
+}
 
-  return data
+---@class QueryOpts
+---@field parse? "text"|"lines"|"json"|fun(stdout: string): any, string? default "text", which is trimmed
+---@field cwd? string
+---@field stdin? string
+
+--- Read something from a command. Reports nothing: the caller has the reason.
+---@param cmd string[]
+---@param opts QueryOpts
+---@param callback fun(value: any, err?: string) `value` is nil only on failure; empty output is a value
+function M.query(cmd, opts, callback)
+  local parse = opts.parse or "text"
+  parse = PARSERS[parse] or parse
+
+  M.run(cmd, { cwd = opts.cwd, stdin = opts.stdin, text = true }, function(result)
+    if result.code ~= 0 then
+      local detail = vim.trim(result.stderr or "")
+      callback(nil, detail ~= "" and detail or ("exit " .. result.code))
+      return
+    end
+
+    local ok, value, err = pcall(parse, result.stdout or "")
+
+    if not ok then
+      callback(nil, tostring(value))
+    elseif value == nil then
+      callback(nil, err or "unexpected output")
+    else
+      callback(value)
+    end
+  end)
 end
 
 function M.exec_async(cmd, opts)

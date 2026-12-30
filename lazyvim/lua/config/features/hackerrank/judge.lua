@@ -1,16 +1,11 @@
--- Sends the solution to be run or submitted, waits for the verdict and shows it below.
-local api = require("config.features.hackerrank.api")
+-- Takes the solution from a buffer, hands it to submission.lua and shows the verdict below.
+local chrome = require("config.utils.chrome")
 local hackerrank = require("config.features.hackerrank")
-local result = require("config.features.hackerrank.result")
 local solution = require("config.features.hackerrank.solution")
+local submission = require("config.features.hackerrank.submission")
 
 local M = {}
 
-M.opts = { interval_ms = 2000, timeout_ms = 60000 }
-
-local ENDPOINT = { run = "compile_tests", submit = "submissions" }
-
-local running = false
 local output
 
 local function show(lines)
@@ -29,8 +24,7 @@ local function show(lines)
 
     -- a wrapped table stops being one
     vim.wo[win][0].wrap = false
-    vim.wo[win][0].number = false
-    vim.wo[win][0].relativenumber = false
+    chrome.bare(win)
   end
 end
 
@@ -44,7 +38,8 @@ function M.send(kind, buf)
     return hackerrank.notify("Not a HackerRank solution", vim.log.levels.WARN)
   end
 
-  if running then
+  -- asked before the buffer is saved
+  if submission.busy() then
     return hackerrank.notify("A run or submission is already running", vim.log.levels.WARN)
   end
 
@@ -63,64 +58,15 @@ function M.send(kind, buf)
     return hackerrank.report(marker_err)
   end
 
-  local path = ("/challenges/%s/%s"):format(context.slug, ENDPOINT[kind])
-  local body = { code = code, language = context.lang }
+  show({ (kind == "run" and "Running " or "Submitting ") .. context.slug .. "..." })
 
-  if kind == "run" then
-    body.customtestcase = false
-  end
-
-  -- `finished` belongs to this job: a late answer after a timeout is dropped
-  local finished = false
-  local function finish(err, lines)
-    if finished then
-      return
-    end
-
-    finished, running = true, false
-
+  submission.send(kind, context.slug, context.lang, code, function(err, lines)
     if err then
       hackerrank.report(err)
       show({ context.slug .. ": no result" })
     else
       show(lines)
     end
-  end
-
-  running = true
-  show({ (kind == "run" and "Running " or "Submitting ") .. context.slug .. "..." })
-  vim.defer_fn(function()
-    finish("Timed out waiting for the result")
-  end, M.opts.timeout_ms)
-
-  local function poll(id)
-    if finished then
-      return
-    end
-
-    api.request("GET", path .. "/" .. id, nil, function(data, err)
-      if not data or not data.model then
-        return finish(err or "No result")
-      end
-
-      local parsed = result.parse(data.model)
-
-      if parsed.done then
-        return finish(nil, result.lines(parsed))
-      end
-
-      vim.defer_fn(function()
-        poll(id)
-      end, M.opts.interval_ms)
-    end)
-  end
-
-  api.request("POST", path, body, function(data, err)
-    if not data or not data.model or not data.model.id then
-      return finish(err or "HackerRank did not accept the request")
-    end
-
-    poll(data.model.id)
   end)
 end
 

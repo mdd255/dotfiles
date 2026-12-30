@@ -1,4 +1,6 @@
--- Completion menu of utils/form.lua: a float whose first entry sits on the line below the cursor.
+-- Draws the menu of utils/completion.lua: a float whose first entry sits on the line below the cursor.
+local text_utils = require("config.utils.text")
+
 local M = {}
 
 local MENU_NS = vim.api.nvim_create_namespace("UtilsFormMenu")
@@ -6,7 +8,7 @@ local MENU_NS = vim.api.nvim_create_namespace("UtilsFormMenu")
 ---@param win integer form window
 ---@param text_off integer window column where field text starts
 function M.new(win, text_off)
-  local menu = { buf = nil, win = nil, items = {}, sel = 0, start = 1 }
+  local menu = { buf = nil, win = nil, items = {}, sel = 0 }
 
   function menu.is_open()
     return menu.win ~= nil and vim.api.nvim_win_is_valid(menu.win)
@@ -29,18 +31,6 @@ function M.new(win, text_off)
   local MENU_ICON = "󰉿" -- blink "Text" kind icon
 
   -- same layout as blink: " <icon>  label desc ", matched chars highlighted, long entries cut to one line
-  local function menu_fit(text, max)
-    if max <= 0 then
-      return ""
-    end
-
-    if vim.fn.strdisplaywidth(text) <= max then
-      return text
-    end
-
-    return vim.fn.strcharpart(text, 0, math.max(max - 1, 0)) .. "…"
-  end
-
   local function menu_draw()
     local lines, parts = {}, {}
     local prefix = " " .. MENU_ICON .. "  "
@@ -49,14 +39,14 @@ function M.new(win, text_off)
     vim.api.nvim_buf_clear_namespace(menu.buf, MENU_NS, 0, -1)
 
     for i, it in ipairs(menu.items) do
-      local word = menu_fit(it.word, avail)
+      local word = text_utils.head(it.word, avail)
       local desc = ""
 
       if it.menu and it.menu ~= "" then
         local room = avail - vim.fn.strdisplaywidth(word) - 1
 
         if room >= 2 then
-          desc = menu_fit(it.menu, room)
+          desc = text_utils.head(it.menu, room)
         end
       end
 
@@ -126,10 +116,7 @@ function M.new(win, text_off)
     end
 
     menu.items = matches
-    menu.start = start
-    menu.row = row
-    menu.sel = sel or 1 -- first entry preselected
-    menu.engaged = false -- first <Tab> selects entry 1 instead of moving to 2
+    menu.sel = sel
 
     local w = 15 -- blink min_width
 
@@ -201,22 +188,8 @@ function M.new(win, text_off)
     menu_draw()
   end
 
-  -- select the next (1) or previous (-1) entry
-  function menu.step(step)
-    local n = #menu.items
-
-    if menu.engaged or step < 0 then
-      menu.sel = menu.sel + step
-    end
-
-    menu.engaged = true
-
-    if menu.sel < 1 then
-      menu.sel = n -- prev from the top wraps to the bottom
-    elseif menu.sel > n then
-      menu.sel = 1 -- next from the bottom wraps to the top
-    end
-
+  function menu.select(sel)
+    menu.sel = sel
     menu_draw()
   end
 

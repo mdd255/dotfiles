@@ -1,33 +1,34 @@
 -- Git command operations (add, checkout, stash, reset, commit, push, log, ...)
 local input = require("config.utils.input")
 local exec = require("config.utils.exec")
+local cache = require("config.cache")
 local pickers = require("config.utils.picker")
 local change = require("config.features.git.change")
 local custom_input = input.custom_input
 local editor_input = input.editor_input
 local HL = input.HL
-local shared = require("config.features.git.utils")
-local notify_opts = shared.notify_opts
 local context = require("config.features.git.context")
-local branch_picker = shared.branch_picker
+local notify_opts = context.notify_opts
+local branch_picker = require("config.features.git.branches").branch_picker
 
 local M = {}
 
-local function get_recent_commits(limit)
-  return exec.system_async(
-    { "git", "log", "--oneline", "--max-count=" .. (limit or 30) },
-    notify_opts,
-    "Failed to get commits",
-    function(out)
-      local commits = {}
-      for line in out:gmatch("[^\r\n]+") do
-        if line ~= "" then
-          table.insert(commits, { text = line, _hash = line:match("^(%S+)") })
-        end
-      end
-      return commits
+--- One item per output line.
+local function list_lines(cmd, what, to_item, callback)
+  exec.query(cmd, { parse = "lines" }, function(lines, err)
+    if not lines then
+      vim.notify("Failed to get " .. what .. ": " .. err, vim.log.levels.ERROR, notify_opts)
+      return
     end
-  )
+
+    callback(vim.tbl_map(to_item, lines))
+  end)
+end
+
+local function get_recent_commits(limit, callback)
+  list_lines({ "git", "log", "--oneline", "--max-count=" .. limit }, "commits", function(line)
+    return { text = line, _hash = line:match("^(%S+)") }
+  end, callback)
 end
 
 local function format_commit(item)
@@ -39,28 +40,21 @@ local function format_commit(item)
   }
 end
 
-local function get_stashes()
-  return exec.system_async({ "git", "stash", "list" }, notify_opts, "Failed to get stashes", function(out)
-    local items = {}
-    for line in out:gmatch("[^\r\n]+") do
-      if line ~= "" then
-        table.insert(items, { text = line, ref = line:match("^(stash@{%d+})") })
-      end
-    end
+local function get_stashes(callback)
+  list_lines({ "git", "stash", "list" }, "stashes", function(line)
+    return { text = line, ref = line:match("^(stash@{%d+})") }
+  end, function(items)
     if #items == 0 then
       vim.notify("No stashes found", vim.log.levels.INFO, notify_opts)
-      return nil
+      return
     end
-    return items
+
+    callback(items)
   end)
 end
 
 local function stash_picker(title, on_confirm, title_hl)
-  get_stashes()(function(items)
-    if not items then
-      return
-    end
-
+  get_stashes(function(items)
     pickers.menu_picker(items, on_confirm, {
       title = { { " " .. title, title_hl or "DiagnosticInfo" } },
       width = 0.55,
@@ -89,7 +83,7 @@ end
 function M.git_checkout_branch()
   branch_picker({
     title = "  Select branch ",
-    on_confirm = function(branch)
+    on_confirm = function(_, branch)
       change("local", { "git", "checkout", branch }, {
         after = M.git_pull,
         success_label = "Checked out " .. branch,
@@ -195,11 +189,7 @@ local COMMIT_ACTIONS = {
 }
 
 local function choose_commit(title, title_hl, on_confirm)
-  get_recent_commits(30)(function(commits)
-    if not commits then
-      return
-    end
-
+  get_recent_commits(30, function(commits)
     pickers.menu_picker(commits, function(item)
       on_confirm(item._hash)
     end, {
@@ -233,7 +223,7 @@ end
 function M.git_stash_push()
   change("local", { "git", "stash", "push", "-u" }, {
     success_label = "Stash pushed successful",
-    failed_label = "Stash push failed",
+    failed_label = "Stash push failed: ",
   })
 end
 
@@ -289,7 +279,7 @@ end
 function M.git_restore_staged()
   change("local", { "git", "restore", "--staged", "." }, {
     success_label = "Restored successful",
-    failed_label = "Restore failed",
+    failed_label = "Restore failed: ",
   })
 end
 
@@ -316,6 +306,9 @@ function M.git_pull()
 end
 
 function M.git_push(force)
+  -- the branch is pushed from the repo it was read in
+  local root = cache.root()
+
   context.branch(function(branch)
     local push_args = { "git", "push" }
 
@@ -324,11 +317,12 @@ function M.git_push(force)
     end
 
     change("remote", push_args, {
+      cwd = root,
       info_label = "Pushing to: " .. branch .. "...",
       success_label = "Pushed to: " .. branch,
       failed_label = "Failed to push: ",
     })
-  end)
+  end, root)
 end
 
 function M.git_commit(amend)
@@ -358,13 +352,14 @@ function M.git_commit(amend)
 
     if amend then
       -- the whole message, so that amending keeps the body
-      local message = vim.fn.systemlist("git log -1 --pretty=%B")
+      exec.query({ "git", "log", "-1", "--pretty=%B" }, {}, function(message, err)
+        if not message then
+          vim.notify("Failed to read the last commit: " .. err, vim.log.levels.ERROR, notify_opts)
+          return
+        end
 
-      while message[#message] == "" do
-        table.remove(message)
-      end
-
-      editor_input("  Amend commit — <C-CR> confirm ", message, on_input)
+        editor_input("  Amend commit — <C-CR> confirm ", vim.split(message, "\n", { plain = true }), on_input)
+      end)
     else
       custom_input("  Commit to " .. branch .. " ", {}, on_input)
     end
@@ -416,22 +411,18 @@ function M.git_blame()
 
   local line = vim.fn.line(".")
 
-  exec.run({ "git", "blame", "-L", line .. "," .. line, "--", file }, {}, function(res)
-    if res.code ~= 0 then
-      vim.notify("Blame failed: " .. (res.stderr or "unknown error"), vim.log.levels.ERROR, notify_opts)
+  exec.query({ "git", "blame", "-L", line .. "," .. line, "--", file }, {}, function(blame, err)
+    if not blame then
+      vim.notify("Blame failed: " .. err, vim.log.levels.ERROR, notify_opts)
       return
     end
 
-    vim.notify(vim.trim(res.stdout or ""), vim.log.levels.INFO, notify_opts)
+    vim.notify(blame, vim.log.levels.INFO, notify_opts)
   end)
 end
 
 function M.git_log()
-  get_recent_commits(50)(function(commits)
-    if not commits then
-      return
-    end
-
+  get_recent_commits(50, function(commits)
     pickers.menu_picker(commits, function(item)
       pickers.action_menu(COMMIT_ACTIONS, item._hash, nil, {
         title = "  Commit " .. item._hash,

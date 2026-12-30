@@ -13,28 +13,19 @@ function M._form_statuscol()
   return "  "
 end
 
-local function form_normalize_items(list)
-  local out = {}
-
-  for _, it in ipairs(list or {}) do
-    if type(it) == "string" then
-      table.insert(out, { word = it })
-    elseif it.word and it.word ~= "" then
-      table.insert(out, it)
-    end
-  end
-
-  return out
-end
-
 -- Single float form: one line per field (+ optional multi-line body).
 -- opts = {
 --   title = " icon  Title ", submit_label = "create", width = 0.7 (fraction), notify_title = "...",
 --   extra_height = 0 (extra rows below the fields, body-less forms),
 --   fields = { {
 --     key, label, icon, value, hint, required,
---     compact = true,  -- comma separated value, whitespace stripped, completes the last segment
 --     items = list | function(cb, data) cb(list) end,  -- completion menu entries: "str" | { word, menu }
+--       a function is asked once per form, and again only when a `depends` field changes
+--     depends = { "key" },  -- fields whose values `items` reads from `data`
+--     kind = "choice",      -- what the value is (default "choice"):
+--       "choice": one of the items, the first match is preselected
+--       "list":   comma separated items, whitespace stripped, completes the last segment
+--       "text":   any text, kept as typed; an item replaces it only once chosen with <Tab>
 --   } },
 --   body = { hint = "placeholder" } | nil,
 --   on_submit = function(data) end,
@@ -47,8 +38,9 @@ function M.form(opts)
   local fields = opts.fields
   local nf = #fields
   local has_body = opts.body ~= nil
-  local sep_row = nf + 1
-  local body_row = nf + 2
+  local form_model = require("config.utils.form_model")
+  local rows = form_model.rows(fields)
+  local sep_row, body_row = rows.separator, rows.body
   local min_lines = has_body and body_row or nf
   local any_items = false
 
@@ -179,179 +171,67 @@ function M.form(opts)
 
   render()
 
-  local function parse()
-    local lines = vim.api.nvim_buf_get_lines(buf, 0, -1, false)
-    local data = {}
+  local model
 
-    for i, f in ipairs(fields) do
-      local v = vim.trim(lines[i] or "")
-
-      if f.compact then
-        v = v:gsub("%s+", "")
+  -- what the model (utils/form_model.lua) reads and writes
+  local view = {
+    menu = require("config.utils.form_menu").new(win, text_off),
+    redraw = render,
+    lines = function()
+      return vim.api.nvim_buf_get_lines(buf, 0, -1, false)
+    end,
+    cursor = function()
+      return unpack(vim.api.nvim_win_get_cursor(win))
+    end,
+    set_cursor = function(row, col)
+      vim.api.nvim_win_set_cursor(win, { row, col })
+    end,
+    set_line = function(row, text, col)
+      vim.api.nvim_buf_set_lines(buf, row - 1, row, false, { text })
+      vim.api.nvim_win_set_cursor(win, { row, col })
+    end,
+    set_lines = function(lines)
+      if vim.api.nvim_buf_is_valid(buf) then
+        vim.api.nvim_buf_set_lines(buf, 0, -1, false, lines)
       end
-
-      data[f.key] = v
-    end
-
-    if has_body then
-      data.body = vim.trim(table.concat(vim.list_slice(lines, body_row), "\n"))
-    end
-
-    return data
-  end
-
-  -- text of all fields; TextChangedI also fires once when insert mode starts and after our own edits,
-  -- so only react when the text really differs from this snapshot
-  local function snapshot_text()
-    return table.concat(vim.api.nvim_buf_get_lines(buf, 0, -1, false), "\n")
-  end
-
-  local snapshot = snapshot_text()
-
-  local function notify_change()
-    if opts.on_change then
-      opts.on_change(parse())
-    end
-  end
-
-  local menu = require("config.utils.form_menu").new(win, text_off)
-
-  local function menu_move(step)
-    if not menu.is_open() then
-      return
-    end
-
-    menu.step(step)
-
-    -- auto insert: put the selected word in place of the typed token
-    local row, col = unpack(vim.api.nvim_win_get_cursor(win))
-    local line = vim.api.nvim_get_current_line()
-    local word = menu.items[menu.sel].word
-    local new = line:sub(1, menu.start - 1) .. word .. line:sub(col + 1)
-
-    vim.api.nvim_set_current_line(new)
-    vim.api.nvim_win_set_cursor(win, { row, menu.start - 1 + #word })
-    snapshot = snapshot_text()
-    render()
-    notify_change()
-  end
-
-  -- completion menu of the field's items, filtered by what is typed (last segment for compact fields)
-  local function show_completion(all)
-    if not vim.api.nvim_win_is_valid(win) or vim.api.nvim_get_current_win() ~= win then
-      return
-    end
-
-    if not vim.fn.mode():match("^i") then
-      return
-    end
-
-    local row, col = unpack(vim.api.nvim_win_get_cursor(win))
-    local f = fields[row]
-
-    if not f or not f.items then
-      return
-    end
-
-    local function present(list)
-      if not vim.api.nvim_win_is_valid(win) or not vim.fn.mode():match("^i") then
+    end,
+    goto_row = function(row)
+      if not vim.api.nvim_win_is_valid(win) then
         return
       end
 
-      local r, c = unpack(vim.api.nvim_win_get_cursor(win))
+      local text = vim.api.nvim_buf_get_lines(buf, row - 1, row, false)[1] or ""
 
-      if r ~= row then
-        return
+      vim.api.nvim_win_set_cursor(win, { row, #text })
+      vim.cmd("startinsert!")
+    end,
+    is_focused = function()
+      return vim.api.nvim_win_is_valid(win) and vim.api.nvim_get_current_win() == win
+    end,
+    is_inserting = function()
+      return vim.fn.mode():match("^i") ~= nil
+    end,
+    close = function()
+      vim.cmd("stopinsert")
+
+      if vim.api.nvim_win_is_valid(win) then
+        vim.api.nvim_win_close(win, true)
       end
+    end,
+  }
 
-      local line = vim.api.nvim_buf_get_lines(buf, row - 1, row, false)[1] or ""
-      local before = line:sub(1, c)
-      local start = f.compact and (before:match(".*,()") or 1) or 1
-      local current = before:sub(start)
-      local token = all and "" or current:lower()
+  model = form_model.new(opts, view)
 
-      if not all and current == "" then
-        menu.close() -- typed menus need at least one character; <Tab> opens the full list
-        return
-      end
-      local chosen = {}
+  vim.api.nvim_buf_attach(buf, false, {
+    on_lines = function(_, _, _, first, last_old, last_new)
+      model.edited(first, last_old, last_new)
+    end,
+  })
 
-      if f.compact then
-        for part in line:gmatch("[^,]+") do
-          chosen[vim.trim(part)] = true
-        end
-      end
-
-      local matches = {}
-
-      for _, it in ipairs(form_normalize_items(list)) do
-        local lw = it.word:lower()
-
-        if lw ~= token and not chosen[it.word] and (token == "" or lw:find(token, 1, true)) then
-          local ms, me
-          if token ~= "" then
-            ms, me = lw:find(token, 1, true)
-          end
-
-          table.insert(matches, { word = it.word, menu = it.menu, mstart = ms, mend = me })
-        end
-      end
-
-      menu.show(row, line, start, matches, 1) -- first entry preselected
-    end
-
-    if type(f.items) == "function" then
-      f.items(vim.schedule_wrap(present), parse())
-    else
-      present(f.items)
-    end
-  end
-
-  local goto_row, field_cycle, submit
-
-  goto_row = function(row)
-    menu.close()
-
-    if not vim.api.nvim_win_is_valid(win) then
-      return
-    end
-
-    row = math.min(row, vim.api.nvim_buf_line_count(buf))
-
-    local text = vim.api.nvim_buf_get_lines(buf, row - 1, row, false)[1] or ""
-
-    vim.api.nvim_win_set_cursor(win, { row, #text })
-    vim.cmd("startinsert!")
-  end
-
-  field_cycle = function(step)
-    menu.close()
-    local row = vim.api.nvim_win_get_cursor(win)[1]
-    local order = {}
-
-    for i = 1, nf do
-      table.insert(order, i)
-    end
-
-    if has_body then
-      table.insert(order, body_row)
-    end
-
-    local idx = 1
-
-    for i, r in ipairs(order) do
-      if row >= r then
-        idx = i
-      end
-    end
-
-    goto_row(order[(idx - 1 + step) % #order + 1])
-  end
-
-  goto_row(opts.start_row or 1)
+  model.goto_row(opts.start_row or 1)
 
   if opts.on_change then
-    vim.schedule(notify_change) -- initial state (e.g. highlight for prefilled values)
+    vim.schedule(model.notify_change) -- initial state (e.g. highlight for prefilled values)
   end
 
   local group = vim.api.nvim_create_augroup("UtilsForm" .. buf, { clear = true })
@@ -359,22 +239,7 @@ function M.form(opts)
   vim.api.nvim_create_autocmd("TextChangedI", {
     group = group,
     buffer = buf,
-    callback = function()
-      local now = snapshot_text()
-
-      if now == snapshot then
-        return
-      end
-
-      snapshot = now
-
-      vim.schedule(function()
-        render()
-        show_completion()
-
-        notify_change()
-      end)
-    end,
+    callback = model.typed,
   })
 
   vim.api.nvim_create_autocmd("TextChanged", {
@@ -386,35 +251,19 @@ function M.form(opts)
   })
 
   vim.api.nvim_create_autocmd("WinResized", { group = group, callback = vim.schedule_wrap(render) })
-  vim.api.nvim_create_autocmd("InsertLeave", { group = group, buffer = buf, callback = menu.close })
+  vim.api.nvim_create_autocmd("InsertLeave", { group = group, buffer = buf, callback = model.leave })
 
-  -- keeps the cursor off the divider row; also drops a menu whose row the cursor left (arrows, mouse, ...)
-  local last_row = opts.start_row or 1
   vim.api.nvim_create_autocmd({ "CursorMoved", "CursorMovedI" }, {
     group = group,
     buffer = buf,
-    callback = function()
-      local r = vim.api.nvim_win_get_cursor(win)[1]
-
-      if has_body and r == sep_row then
-        -- skip the divider row (moving down -> body, moving up -> last field)
-        r = last_row <= nf and body_row or nf
-        vim.api.nvim_win_set_cursor(win, { r, #(vim.api.nvim_buf_get_lines(buf, r - 1, r, false)[1] or "") })
-      end
-
-      last_row = r
-
-      if menu.is_open() and r ~= menu.row then
-        menu.close()
-      end
-    end,
+    callback = model.moved,
   })
 
   vim.api.nvim_create_autocmd("BufWipeout", {
     group = group,
     buffer = buf,
     callback = function()
-      menu.close()
+      model.leave()
 
       if opts.on_close then
         opts.on_close()
@@ -424,138 +273,63 @@ function M.form(opts)
     end,
   })
 
-  local function close()
-    menu.close()
-    vim.cmd("stopinsert")
-
-    if vim.api.nvim_win_is_valid(win) then
-      vim.api.nvim_win_close(win, true)
-    end
-  end
-
-  submit = function()
-    local data = parse()
-
-    for i, f in ipairs(fields) do
-      if f.required and data[f.key] == "" then
-        vim.notify(f.label .. " is required", vim.log.levels.WARN, { title = opts.notify_title })
-        goto_row(i)
-        return
-      end
-    end
-
-    close()
-    vim.schedule(function()
-      opts.on_submit(data)
-    end)
-  end
-
   local map_opts = { buffer = buf, nowait = true, silent = true }
 
-  -- field rows are fixed lines: never let <BS>/<Del>/dd join or remove them (would shift values between fields)
-  local function guarded(key, fallback, joins_next)
-    vim.keymap.set("i", key, function()
-      local pos = vim.api.nvim_win_get_cursor(win)
-      local row, col = pos[1], pos[2]
-      local line = vim.api.nvim_buf_get_lines(buf, row - 1, row, false)[1] or ""
-      local locked = row <= nf or (has_body and row <= body_row)
+  local function map(modes, lhs, fn)
+    vim.keymap.set(modes, lhs, fn, map_opts)
+  end
 
-      if locked and ((not joins_next and col == 0) or (joins_next and col >= #line)) then
+  -- never let <BS>/<Del>/dd join or remove field rows
+  local function guarded(key, forward)
+    vim.keymap.set("i", key, function()
+      if model.locked(forward) then
         return ""
       end
 
-      return vim.api.nvim_replace_termcodes(fallback, true, false, true)
+      return vim.api.nvim_replace_termcodes(key, true, false, true)
     end, vim.tbl_extend("force", map_opts, { expr = true, replace_keycodes = false }))
   end
 
-  guarded("<BS>", "<BS>")
-  guarded("<C-h>", "<C-h>")
-  guarded("<C-w>", "<C-w>")
-  guarded("<C-u>", "<C-u>")
-  guarded("<Del>", "<Del>", true)
+  guarded("<BS>")
+  guarded("<C-h>")
+  guarded("<C-w>")
+  guarded("<C-u>")
+  guarded("<Del>", true)
 
-  vim.keymap.set("n", "dd", function()
-    local row = vim.api.nvim_win_get_cursor(win)[1]
-
-    if row <= nf or (has_body and row <= body_row) then
-      vim.api.nvim_buf_set_lines(buf, row - 1, row, false, { "" }) -- clear, keep the line
-    else
+  map("n", "dd", function()
+    if not model.delete_row() then
       vim.cmd("normal! dd")
     end
-  end, map_opts)
+  end)
 
-  vim.keymap.set({ "n", "i" }, "<C-CR>", submit, map_opts)
-  vim.keymap.set("n", "q", close, map_opts)
+  map({ "n", "i" }, "<C-CR>", model.submit)
+  map("n", "q", function()
+    model.leave()
+    view.close()
+  end)
 
-  vim.keymap.set({ "n", "i" }, "<C-n>", function()
-    field_cycle(1)
-  end, map_opts)
-
-  vim.keymap.set({ "n", "i" }, "<C-e>", function()
-    field_cycle(-1)
-  end, map_opts)
-
-  vim.keymap.set({ "n", "i" }, "<S-CR>", function()
-    field_cycle(-1)
-  end, map_opts)
-
-  -- <Tab>/<S-Tab>: walk the completion menu (open it first when closed)
-  vim.keymap.set("i", "<Tab>", function()
-    if menu.is_open() then
-      menu_move(1)
-    else
-      show_completion(true)
+  local function cycle(step)
+    return function()
+      model.cycle(step)
     end
-  end, map_opts)
+  end
 
-  vim.keymap.set("i", "<S-Tab>", function()
-    menu_move(-1)
-  end, map_opts)
+  map({ "n", "i" }, "<C-n>", cycle(1))
+  map({ "n", "i" }, "<C-e>", cycle(-1))
+  map({ "n", "i" }, "<S-CR>", cycle(-1))
 
-  vim.keymap.set("i", "<CR>", function()
-    local row = vim.api.nvim_win_get_cursor(win)[1]
-    local f = fields[row]
+  map("i", "<Tab>", function()
+    model.tab(1)
+  end)
+  map("i", "<S-Tab>", function()
+    model.tab(-1)
+  end)
 
-    if menu.is_open() and menu.sel > 0 then
-      -- accept the highlighted entry, then continue
-      local item = menu.items[menu.sel]
-      local col = vim.api.nvim_win_get_cursor(win)[2]
-      local line = vim.api.nvim_get_current_line()
-      local new = line:sub(1, menu.start - 1) .. item.word
-
-      menu.close()
-
-      if f and f.compact then
-        new = new .. ","
-      end
-
-      vim.api.nvim_set_current_line(new .. line:sub(col + 1))
-      vim.api.nvim_win_set_cursor(win, { row, #new })
-      snapshot = snapshot_text()
-      render()
-      notify_change()
-
-      if f and f.compact then
-        show_completion()
-      elseif row < nf or has_body then
-        field_cycle(1)
-      end
-
-      return
-    end
-
-    menu.close()
-
-    if row < nf or (row == nf and has_body) then
-      field_cycle(1)
-    elseif row == nf then
-      submit()
-    elseif has_body and row == sep_row then
-      field_cycle(1) -- divider row takes no input
-    else
+  map("i", "<CR>", function()
+    if not model.enter() then
       vim.api.nvim_feedkeys(vim.api.nvim_replace_termcodes("<CR>", true, false, true), "n", false)
     end
-  end, map_opts)
+  end)
 end
 
 return M

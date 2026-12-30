@@ -5,7 +5,6 @@ local exec = require("config.utils.exec")
 local flex_picker_size = layout.flex_picker_size
 local snacks = require("snacks")
 
-local packages_logic = require("config.features.package-json.utils")
 local project = require("config.features.package-json.project")
 local notify_opts = project.notify_opts
 
@@ -47,13 +46,18 @@ end
 
 -- ── Async command runner (with output popup) ──────────────────────────────────
 
+--- What to show for a running command: the label, else the shell line, else the argv.
+local function describe(cmd, label)
+  return label or (cmd[1] == "sh" and cmd[2] == "-c" and cmd[3]) or table.concat(cmd, " ")
+end
+
 local _run_seq = 0
 
 local function run_with_output(root, cmd, title, label)
   _run_seq = _run_seq + 1
   local notif_id = "pkgjson_run_" .. _run_seq
 
-  local display = packages_logic.describe(cmd, label)
+  local display = describe(cmd, label)
 
   snacks.notifier.notify(" " .. display, "info", {
     id = notif_id,

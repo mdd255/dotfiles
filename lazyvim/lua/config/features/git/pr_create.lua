@@ -1,31 +1,24 @@
 -- Create PR: the form, the push of the head branch and `gh pr create`.
-local exec = require("config.utils.exec")
 local forms = require("config.utils.form")
-local exec_async = exec.exec_async
+local repository = require("config.features.git.repo")
 local snacks = require("snacks")
-local shared = require("config.features.git.utils")
-local collaborators = require("config.features.git.reviewers").collaborators
-local notify_opts = shared.notify_opts
-local context = require("config.features.git.context")
-local get_branches = shared.get_branches
+local notify_opts = require("config.features.git.context").notify_opts
 
 local M = {}
 
-local pr_logic = require("config.features.git.pr")
-local prs = require("config.features.git.prs")
 local CREATING_NOTIF_ID = "gh_pr_creating"
 
-local function branch_items(skip_key)
+local function branch_items(repo, skip_key)
   return function(cb, data)
-    get_branches(false, true)(function(branches)
-      cb(vim.tbl_filter(function(b)
+    repo.branches(function(names)
+      cb(names and vim.tbl_filter(function(b)
         return b ~= data[skip_key]
-      end, branches or {}))
+      end, names))
     end)
   end
 end
 
-local function prompt_pr_form(defaults, callback)
+local function prompt_pr_form(repo, defaults, callback)
   forms.form({
     title = "   Create Pull Request ",
     submit_label = "create",
@@ -39,7 +32,7 @@ local function prompt_pr_form(defaults, callback)
         value = defaults.target,
         hint = "branch to open the PR from",
         required = true,
-        items = branch_items(),
+        items = branch_items(repo),
       },
       {
         key = "base",
@@ -48,7 +41,8 @@ local function prompt_pr_form(defaults, callback)
         value = defaults.base,
         hint = "<Tab> to choose branch to merge into",
         required = true,
-        items = branch_items("target"),
+        depends = { "target" },
+        items = branch_items(repo, "target"),
       },
       {
         key = "title",
@@ -63,14 +57,8 @@ local function prompt_pr_form(defaults, callback)
         icon = "󰭖",
         label = "Reviewers",
         hint = "<Tab> to choose reviewers",
-        compact = true,
-        items = function(cb)
-          collaborators.get(function(collabs)
-            cb(vim.tbl_map(function(c)
-              return c.text
-            end, collabs or {}))
-          end)
-        end,
+        kind = "list",
+        items = repo.collaborators,
       },
       { key = "label", icon = "", label = "Label", hint = "optional" },
     },
@@ -79,80 +67,129 @@ local function prompt_pr_form(defaults, callback)
   })
 end
 
-function M.run(on_created)
-  local function create_pr_with_gh(data)
-    local args = pr_logic.create_args(data)
+local function git_out(repo, args, cb)
+  repo.query(args, function(out)
+    cb(out or "")
+  end)
+end
 
-    local cmd_str = table.concat(args, " ")
+--- Base branch offered for a new PR, from origin's default ref ("" when unknown).
+--- Empty when that is the head itself: a PR cannot go into its own branch.
+local function default_base(origin_ref, head)
+  local base = origin_ref:gsub("^origin/", "")
 
-    local function hide_creating()
-      snacks.notifier.hide(CREATING_NOTIF_ID)
-    end
+  if base == "" then
+    base = "main"
+  end
 
-    local function create_pr()
-      exec_async(args, {
+  return base == head and "" or base
+end
+
+local function gather_defaults(repo, cb)
+  git_out(repo, { "git", "log", "-1", "--pretty=%s" }, function(title)
+    git_out(repo, { "git", "symbolic-ref", "--short", "refs/remotes/origin/HEAD" }, function(ref)
+      repo.head(function(head)
+        cb({ target = head, base = default_base(ref, head), title = title })
+      end)
+    end)
+  end)
+end
+
+--- False when origin already has the head branch at the same commit, or is the only one to have it.
+---@param local_sha string "" when there is no local branch
+---@param ls_remote string output of `git ls-remote --heads`
+local function needs_push(local_sha, ls_remote)
+  local remote_sha = ls_remote:match("^(%x+)")
+
+  if local_sha == "" then
+    return remote_sha == nil
+  end
+
+  return local_sha ~= remote_sha
+end
+
+local function push_if_needed(repo, head, on_pushed, on_failure)
+  git_out(repo, { "git", "rev-parse", head }, function(local_sha)
+    git_out(repo, { "git", "ls-remote", "--heads", "origin", "refs/heads/" .. head }, function(remote)
+      if not needs_push(local_sha, remote) then
+        on_pushed()
+        return
+      end
+
+      repo.exec({ "git", "push", "-v", "-u", "origin", head }, {
         notify = notify_opts,
-        success_label = "PR created successfully: ",
-        failed_label = "Failed to create PR: ",
+        suppress_notify = true,
+        failed_label = "Failed to push branch: ",
         on_success = function()
-          hide_creating()
-          vim.cmd("stopinsert")
-          on_created()
+          repo.stale() -- stale even if creating the PR then fails
+          on_pushed()
         end,
-        on_failure = function()
-          hide_creating()
-          vim.notify("Command:\n" .. cmd_str, vim.log.levels.WARN, notify_opts)
-        end,
+        on_failure = on_failure,
       })
+    end)
+  end)
+end
+
+--- Argv of `gh pr create` for the submitted form.
+local function create_args(data)
+  local args = { "gh", "pr", "create", "--base", data.base, "--head", data.target, "--title", data.title }
+  vim.list_extend(args, { "--body", data.body })
+
+  for _, key in ipairs({ "assignee", "reviewers", "label" }) do
+    if data[key] ~= "" then
+      vim.list_extend(args, { key == "reviewers" and "--reviewer" or "--" .. key, data[key] })
     end
-
-    -- skip the push when origin already has the head branch at the same commit
-    exec.run({ "git", "rev-parse", data.target }, { text = true }, function(local_res)
-      local local_sha = local_res.code == 0 and vim.trim(local_res.stdout or "") or ""
-
-      exec.run({ "git", "ls-remote", "--heads", "origin", data.target }, { text = true }, function(remote_res)
-        local remote = remote_res.code == 0 and vim.trim(remote_res.stdout or "") or ""
-
-        if not pr_logic.needs_push(local_sha, remote) then
-          create_pr()
-          return
-        end
-
-        exec_async({ "git", "push", "-v", "-u", "origin", data.target }, {
-          notify = notify_opts,
-          suppress_notify = true,
-          failed_label = "Failed to push branch: ",
-          on_success = function()
-            prs.drop() -- stale even if creating the PR then fails
-            create_pr()
-          end,
-          on_failure = hide_creating,
-        })
-      end)
-    end)
   end
 
-  local function git_out(args, cb)
-    exec.run(args, { text = true }, function(res)
-      cb(res.code == 0 and vim.trim(res.stdout or "") or "")
-    end)
-  end
+  return args
+end
 
-  git_out({ "git", "log", "-1", "--pretty=%s" }, function(title)
-    git_out({ "git", "symbolic-ref", "--short", "refs/remotes/origin/HEAD" }, function(ref)
-      context.branch(function(head)
-        local base = pr_logic.default_base(ref, head)
+local function hide_creating()
+  snacks.notifier.hide(CREATING_NOTIF_ID)
+end
 
-        prompt_pr_form({ target = head, base = base, title = title }, function(d)
-          vim.notify(
-            "PR Creating...",
-            vim.log.levels.INFO,
-            vim.tbl_extend("force", notify_opts, { id = CREATING_NOTIF_ID, timeout = false })
-          )
-          d.assignee = "@me"
-          create_pr_with_gh(d)
-        end)
-      end)
+local function create_pr(repo, data, on_created)
+  local args = create_args(data)
+
+  repo.exec(args, {
+    notify = notify_opts,
+    success_label = "PR created successfully: ",
+    failed_label = "Failed to create PR: ",
+    on_success = function()
+      hide_creating()
+      vim.cmd("stopinsert")
+      repo.stale()
+      on_created()
+    end,
+    on_failure = function()
+      hide_creating()
+      vim.notify("Command:\n" .. table.concat(args, " "), vim.log.levels.WARN, notify_opts)
+    end,
+  })
+end
+
+local function submit(repo, data, on_created)
+  vim.notify(
+    "PR Creating...",
+    vim.log.levels.INFO,
+    vim.tbl_extend("force", notify_opts, { id = CREATING_NOTIF_ID, timeout = false })
+  )
+  data.assignee = "@me"
+
+  repo.ensure(function()
+    push_if_needed(repo, data.target, function()
+      create_pr(repo, data, on_created)
+    end, hide_creating)
+  end, hide_creating)
+end
+
+function M.run(on_created)
+  -- the PR goes into the repo the form was opened in, wherever Neovim is by then
+  local repo = repository.open()
+
+  gather_defaults(repo, function(defaults)
+    prompt_pr_form(repo, defaults, function(data)
+      submit(repo, data, on_created)
     end)
   end)
 end

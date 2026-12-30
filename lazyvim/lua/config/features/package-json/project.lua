@@ -1,5 +1,8 @@
 -- Locating and reading the current project's package.json.
 
+local mutation = require("config.utils.mutation")
+local history = require("config.features.package-json.history")
+
 local M = {}
 
 local notify_opts = { title = " Package.json" }
@@ -66,18 +69,8 @@ local function get_pkg_manager(root)
   end
 end
 
-local function require_root()
-  local root = find_pkg_root()
-
-  if not root then
-    vim.notify("No package.json found", vim.log.levels.WARN, notify_opts)
-  end
-
-  return root
-end
-
 --- Dependencies of `pkg` as installed under `root`: runtime first, then by name.
-function M.dependencies(root, pkg)
+local function dependencies(root, pkg)
   local items = {}
 
   local function collect(deps, is_dev)
@@ -116,10 +109,129 @@ function M.dependencies(root, pkg)
   return items
 end
 
+local function run_cmd(pm, script, args)
+  if args ~= "" then
+    local s = vim.fn.shellescape(script)
+    local base = pm == "yarn" and ("yarn " .. s) or (pm .. " run " .. s)
+    -- pnpm and bun hand a literal "--" on to the script, npm needs it
+    local separator = (pm == "pnpm" or pm == "bun") and " " or " -- "
+    return { "sh", "-c", base .. separator .. args }
+  end
+
+  return pm == "yarn" and { "yarn", script } or { pm, "run", script }
+end
+
+local function mutate_cmd(pm, action, names)
+  local map = {
+    npm = { uninstall = { "npm", "uninstall" }, update = { "npm", "update" } },
+    yarn = { uninstall = { "yarn", "remove" }, update = { "yarn", "upgrade" } },
+    pnpm = { uninstall = { "pnpm", "remove" }, update = { "pnpm", "update" } },
+    bun = { uninstall = { "bun", "remove" }, update = { "bun", "update" } },
+  }
+  return vim.list_extend(vim.deepcopy(map[pm][action]), names)
+end
+
+local function run_label(script, args)
+  return script .. (args ~= "" and (" -- " .. args) or "")
+end
+
+---@class PkgProject
+---@field root string
+---@field manager "npm"|"yarn"|"pnpm"|"bun"
+local Project = {}
+Project.__index = Project
+
+--- The parsed package.json, nil when it cannot be read.
+function Project:package()
+  return read_json(self.root .. "/package.json")
+end
+
+--- Script names, most recently run first.
+function Project:scripts()
+  local pkg = self:package()
+  local items = {}
+
+  for name in pairs(pkg and pkg.scripts or {}) do
+    table.insert(items, { name = name })
+  end
+
+  history.sort_scripts(items, history.script_order(self.root))
+
+  return vim.tbl_map(function(i)
+    return i.name
+  end, items)
+end
+
+function Project:past_args(script)
+  return history.past_args(self.root, script)
+end
+
+local function start(project, script, args)
+  -- loaded here: it needs snacks, and this module is read on every FileType
+  local output = require("config.features.package-json.output")
+  local title = project.manager .. " run " .. script
+
+  output.run_with_output(project.root, run_cmd(project.manager, script, args), title, run_label(script, args))
+end
+
+--- Run a script and remember that it ran.
+function Project:run(script, args)
+  history.record(self.root, script, args)
+  start(self, script, args)
+end
+
+--- Run the last one again. False when nothing was run yet.
+function Project:rerun()
+  local script, args = history.last_run(self.root)
+
+  if not script then
+    return false
+  end
+
+  start(self, script, args)
+
+  return true
+end
+
+function Project:dependencies()
+  return dependencies(self.root, self:package() or {})
+end
+
+---@param action "uninstall"|"update"
+---@param names string[]
+---@param changed fun() called once the packages have changed
+function Project:change(action, names, changed)
+  local list = table.concat(names, ", ")
+  local verb = action == "uninstall" and "Uninstalling" or "Updating"
+
+  mutation.mutator(notify_opts, changed)(mutate_cmd(self.manager, action, names), {
+    info_label = verb .. " " .. list .. "...",
+    success_label = action .. " done: " .. list,
+    failed_label = "Failed to " .. action .. ": ",
+    cwd = self.root,
+  })
+end
+
+---@param root string
+---@return PkgProject
+function M.at(root)
+  return setmetatable({ root = root, manager = get_pkg_manager(root) }, Project)
+end
+
+--- The project of the current buffer; says so when there is none.
+---@return PkgProject?
+function M.current()
+  local root = find_pkg_root()
+
+  if not root then
+    vim.notify("No package.json found", vim.log.levels.WARN, notify_opts)
+    return
+  end
+
+  return M.at(root)
+end
+
 M.notify_opts = notify_opts
 M.find_pkg_root = find_pkg_root
-M.read_json = read_json
-M.get_pkg_manager = get_pkg_manager
-M.require_root = require_root
 
 return M

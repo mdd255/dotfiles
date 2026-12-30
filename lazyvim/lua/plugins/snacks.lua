@@ -353,8 +353,8 @@ return {
             -- "<name>____<key>": fill the gap up to the right-aligned key
             local width = ctx.width or 0
 
-            if width > 2 and vim.api.nvim_strwidth(name) > width - 2 then
-              name = "…" .. name:sub(-(width - 3))
+            if width > 2 then
+              name = require("config.utils.text").tail(name, width - 2)
             end
 
             local fill = math.max(width - vim.api.nvim_strwidth(name) - 1, 1)
@@ -364,11 +364,14 @@ return {
           local root = Snacks.git.get_root(item.file)
           local project = root and vim.fn.fnamemodify(root, ":t") or nil
 
-          if ctx.width and project and #project + 1 + #name > ctx.width then
-            local avail = ctx.width - #project - 2
-            name = avail > 1 and "…" .. name:sub(-(avail - 1)) or name
-          elseif ctx.width and #name > ctx.width then
-            name = "…" .. name:sub(-(ctx.width - 1))
+          local strwidth = vim.api.nvim_strwidth
+          local tail = require("config.utils.text").tail
+
+          if ctx.width and project and strwidth(project) + 1 + strwidth(name) > ctx.width then
+            local avail = ctx.width - strwidth(project) - 2
+            name = avail > 1 and tail(name, avail) or name
+          elseif ctx.width then
+            name = tail(name, ctx.width)
           end
 
           return project and { { project .. "/", hl = "dir" }, { name, hl = "file" } } or { { name, hl = "file" } }
@@ -456,7 +459,7 @@ return {
       end,
     })
 
-    require("config.features.scratchpad").setup(snacks_augroup)
+    require("config.features.claude").setup(snacks_augroup)
 
     -- misc keymaps
     keymap.map({
