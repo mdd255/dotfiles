@@ -87,6 +87,7 @@ local actions = {
   [";"] = operate(";", true),
   si = operate("si", true),
   fw = operate("fw", true),
+  gpb = operate("gpb", true),
   -- grow this selection to the surrounding node, instead of starting over at the cursor
   ["<Tab>"] = function()
     local count = typed_count()

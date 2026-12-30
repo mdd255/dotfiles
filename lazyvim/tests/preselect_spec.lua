@@ -92,4 +92,15 @@ H.test("a count or a register before an action keeps the selection", function()
   H.eq("one", vim.fn.getreg("a"))
 end)
 
+H.test("gpb reaches its Visual mapping with the selection", function()
+  local mode
+  vim.keymap.set({ "n", "x" }, "gpb", function()
+    mode = vim.fn.mode()
+  end)
+  buffer({ "one two" })
+  press("w")
+  press("gpb")
+  H.eq("v", mode)
+end)
+
 H.done()
