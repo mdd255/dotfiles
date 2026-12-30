@@ -7,7 +7,6 @@
 -- Others have a `run(record)` of their own.
 local item_actions = require("config.utils.item_actions")
 local repository = require("config.features.git.repo")
-local changes = require("config.features.git.change")
 
 local M = {}
 
@@ -41,18 +40,6 @@ end
 local function domain(kind, record)
   return {
     kind = kind,
-    -- through the flow repo, so under the repo account
-    terminal = function(argv, opts, stale)
-      if stale then
-        opts = vim.tbl_extend("force", opts or {}, {
-          on_exit = function()
-            changes.stale(stale, record.root)
-          end,
-        })
-      end
-
-      record.repo.terminal(argv, opts)
-    end,
     change = function(stale, records, words)
       record.repo.each(stale, records, words)
     end,
@@ -64,6 +51,11 @@ end
 ---@return fun(record: table): table, fun(opts: table, preview?: table) bind returns what the actions get,
 --- which is the record with its `repo`, `id` and `label`, and what opens their menu
 function M.menu(kind, spec)
+  -- the runner would open one outside the flow repo: it needs a `run` of its own
+  for _, action in ipairs(spec.actions) do
+    assert(not action.terminal, "a record action cannot be a terminal command: " .. tostring(action.text))
+  end
+
   local actions = vim.tbl_map(item_action, spec.actions)
 
   return function(record)

@@ -4,6 +4,14 @@ local input = require("config.utils.input")
 
 local M = {}
 
+--- Open a terminal. `changed` runs once the job exits, however it went.
+---@param argv string[]
+---@param opts? table as for editor.term_cmd
+---@param changed? fun()
+function M.terminal(argv, opts, changed)
+  require("config.utils.editor").term_cmd(argv, vim.tbl_extend("force", opts or {}, { on_exit = changed }))
+end
+
 -- Returns per-command on_success/on_failure hooks that run `on_done` once after
 -- `n` commands have finished (success or failure), if at least one succeeded, or `partial` says a
 -- failed one may still have changed something. Then `done` hears whether any succeeded.
@@ -219,10 +227,11 @@ function M.new(notify, kinds)
     )
   end
 
-  --- Run in a terminal. The lists are stale once the job exits, however it went.
-  ---@param cmd string[]
-  function C.terminal(kind, cmd)
-    require("config.utils.editor").term_cmd(cmd, { on_exit = changed_of(kind) })
+  --- The same, for a command of some kind: the lists are stale once it exits.
+  ---@param argv string[]
+  ---@param opts? table as for editor.term_cmd
+  function C.terminal(kind, argv, opts)
+    M.terminal(argv, opts, changed_of(kind))
   end
 
   return C

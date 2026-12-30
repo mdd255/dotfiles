@@ -49,7 +49,7 @@ function M.actions(kind, reopen)
     reopen = reopen,
     notify = notify_opts,
     change = M.each,
-    stale = M.stale,
+    terminal = M.terminal,
   }
 end
 
