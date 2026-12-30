@@ -3,7 +3,6 @@ local pickers = require("config.utils.picker")
 local input = require("config.utils.input")
 local forms = require("config.utils.form")
 local HL = input.HL
-local custom_input = input.custom_input
 local change = require("config.features.docker.change")
 local containers = require("config.features.docker.containers")
 local images = require("config.features.docker.resources").images
@@ -78,13 +77,12 @@ local IMAGE_ACTIONS = {
     text = "󰓼 tag",
     hl = HL.ident,
     takes = "one",
-    ask = function(img, reply)
-      local function skip()
-        reply(nil)
-      end
-
-      custom_input("  New tag ", { default = image.ref(img), on_cancel = skip }, reply)
-    end,
+    ask = {
+      prompt = "  New tag ",
+      default = function(img)
+        return image.ref(img)
+      end,
+    },
     argv = function(img, new_tag)
       return { "docker", "tag", img.ID, new_tag }
     end,

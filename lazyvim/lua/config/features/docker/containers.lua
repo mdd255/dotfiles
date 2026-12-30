@@ -2,7 +2,6 @@ local item_actions = require("config.utils.item_actions")
 local pickers = require("config.utils.picker")
 local input = require("config.utils.input")
 local HL = input.HL
-local custom_input = input.custom_input
 local change = require("config.features.docker.change")
 local containers = require("config.features.docker.resources").containers
 local container = require("config.features.docker.container")
@@ -84,20 +83,15 @@ local CONTAINER_ACTIONS = {
   {
     text = "✏ rename",
     hl = HL.ident,
-    ask = function(c, reply)
-      local function skip()
-        reply(nil)
-      end
-
-      custom_input("  Rename " .. c.Names .. ":", { default = c.Names, on_cancel = skip }, function(new_name)
-        if new_name == c.Names then
-          skip()
-          return
-        end
-
-        reply(new_name)
-      end)
-    end,
+    ask = {
+      prompt = function(c)
+        return "  Rename " .. c.Names .. ":"
+      end,
+      default = function(c)
+        return c.Names
+      end,
+      skip_unchanged = true,
+    },
     argv = function(c, new_name)
       return { "docker", "rename", c.Names, new_name }
     end,

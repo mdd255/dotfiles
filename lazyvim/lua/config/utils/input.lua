@@ -133,11 +133,12 @@ function M.confirm_dangerous(prompt, on_confirm)
   end)
 end
 
----Multi-line editor float. Cancel closes it without calling `callback`.
+---Multi-line editor float. Cancel calls `on_cancel` (if given), never `callback`.
 ---@param title string
 ---@param default_lines string[]?
 ---@param callback fun(text: string)
-function M.editor_input(title, default_lines, callback)
+---@param on_cancel? fun()
+function M.editor_input(title, default_lines, callback, on_cancel)
   local buf = vim.api.nvim_create_buf(false, true)
   vim.bo[buf].bufhidden = "wipe"
   vim.bo[buf].filetype = "markdown"
@@ -181,11 +182,13 @@ function M.editor_input(title, default_lines, callback)
     end
 
     if vim.api.nvim_win_is_valid(win) then
-      vim.api.nvim_win_close(win, true)
+      pcall(vim.api.nvim_win_close, win, true) -- fails while WinClosed is already closing it
     end
 
     if body then
       callback(body)
+    elseif on_cancel then
+      vim.schedule(on_cancel)
     end
   end
 
@@ -198,6 +201,15 @@ function M.editor_input(title, default_lines, callback)
   vim.keymap.set("n", "q", function()
     finish(false)
   end, map_opts)
+
+  -- closed some other way (`:q`, `<C-w>c`): cancel, so nobody waits for an answer forever
+  vim.api.nvim_create_autocmd("WinClosed", {
+    pattern = tostring(win),
+    once = true,
+    callback = function()
+      finish(false)
+    end,
+  })
 end
 
 return M

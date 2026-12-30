@@ -1,8 +1,6 @@
 -- The PR picker and what can be done with a PR. Create PR, reviewers and accounts live next door.
 local input = require("config.utils.input")
 local pickers = require("config.utils.picker")
-local custom_input = input.custom_input
-local editor_input = input.editor_input
 local HL = input.HL
 local pr_data = require("config.features.git.pr_data")
 local account = require("config.features.git.account")
@@ -35,17 +33,23 @@ end
 
 --- Ask for one line, starting from the PR's `field`.
 local function line(prompt, field)
-  return function(pr, reply)
-    custom_input(prompt, field and { default = pr[field] } or {}, reply)
-  end
+  return {
+    prompt = prompt,
+    default = field and function(pr)
+      return pr[field]
+    end,
+  }
 end
 
 --- Ask for markdown, starting from the PR's `field`.
 local function editor(prompt, field)
-  return function(pr, reply)
-    local lines = field and vim.split(pr[field] or "", "\n", { plain = true }) or {}
-    editor_input(prompt, lines, reply)
-  end
+  return {
+    prompt = prompt,
+    default = field and function(pr)
+      return pr[field]
+    end,
+    multiline = true,
+  }
 end
 
 local pr_menu = record_actions.menu("remote", {

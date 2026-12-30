@@ -5,7 +5,10 @@
 --   argv(subject, answer?)  the command
 --   terminal?      run it in a terminal; a table gives the terminal's opts
 --   kind?          what it makes stale: the domain's kind when not stated, nothing for a terminal command
---   ask?(subject, reply)    what to ask for first; no answer, or an empty one, skips that subject
+--   ask?                    what to ask for first; no answer, or an empty one, skips that subject.
+--                           A table: `prompt`, `default?` (each a string or a function of the subject),
+--                           `multiline?`, `skip_unchanged?` (the default given back skips too). A
+--                           picker of its own is a function (subject, reply).
 --   allow_empty?   an empty answer is one, such as clearing a body
 --   confirm?(items)         prompt for a dangerous one
 --   info?, success, failed  what to say, as functions of (subject, answer)
@@ -17,6 +20,7 @@
 --   terminal(argv, opts?, kind?)   the same in a terminal; without a kind nothing goes stale
 --   kind?, reopen?, notify?
 local pickers = require("config.utils.picker")
+local input = require("config.utils.input")
 
 local M = {}
 
@@ -28,16 +32,55 @@ local function subjects_of(action, items)
   return items
 end
 
+--- Show the prompt `ask` describes. `reply` gets nil on cancel.
+local function prompt_for(ask, subject, reply)
+  local function of(value)
+    if type(value) == "function" then
+      return value(subject)
+    end
+
+    return value
+  end
+
+  local prompt, default = of(ask.prompt), of(ask.default)
+
+  local function answer(text)
+    if ask.skip_unchanged and text == default then
+      text = nil
+    end
+
+    reply(text)
+  end
+
+  local function cancel()
+    reply(nil)
+  end
+
+  if ask.multiline then
+    input.editor_input(prompt, vim.split(default or "", "\n", { plain = true }), answer, cancel)
+  else
+    input.custom_input(prompt, { default = default, on_cancel = cancel }, answer)
+  end
+end
+
 local function answered(action)
-  return action.ask
+  local ask = action.ask
+
+  return ask
     and function(subject, reply)
-      action.ask(subject, function(answer)
+      local function heard(answer)
         if answer == "" and not action.allow_empty then
           answer = nil
         end
 
         reply(answer)
-      end)
+      end
+
+      if type(ask) == "function" then
+        ask(subject, heard)
+      else
+        prompt_for(ask, subject, heard)
+      end
     end
 end
 
