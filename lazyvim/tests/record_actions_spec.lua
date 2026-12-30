@@ -13,7 +13,11 @@ local function note(...)
   )
 end
 
+local bound = {}
 local repo = {
+  head = function(callback)
+    callback("feat")
+  end,
   change = function(kind, cmd, w)
     note(kind, table.concat(cmd, " "), w.confirm or "", w.info_label or "", w.success_label or "", w.failed_label)
   end,
@@ -35,7 +39,8 @@ local repo = {
 }
 
 package.loaded["config.features.git.repo"] = {
-  at = function()
+  at = function(root)
+    bound[#bound + 1] = root
     return repo
   end,
 }
@@ -219,6 +224,15 @@ H.test("dispatching a workflow runs it on the checked out branch", function()
   H.eq({
     "runs | gh workflow run 3 --ref feat |  | Dispatching ci on feat... | Triggered ci on feat | Failed to dispatch workflow: ",
   }, log)
+end)
+
+H.test("the actions of a listed record act in the repo it was listed from", function()
+  bound = {}
+  confirmed.PRs({ _pr = { number = 5, title = "T", root = "/pr" } })
+  confirmed.runs({ _run = { databaseId = 9, root = "/run" } })
+  actions.gh_workflow_dispatch()
+
+  H.eq({ "/pr", "/run", "/repo" }, bound)
 end)
 
 H.done()

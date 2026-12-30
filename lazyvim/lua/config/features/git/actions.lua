@@ -1,13 +1,11 @@
 local input = require("config.utils.input")
 local pickers = require("config.utils.picker")
 local repo_gh = require("config.features.git.repo_gh")
-local repository = require("config.features.git.repo")
 local runs = require("config.features.git.runs")
 local run_view = require("config.features.git.run")
 local record_actions = require("config.features.git.record_actions")
 local HL = input.HL
 local custom_input = input.custom_input
-local context = require("config.features.git.context")
 local M = {}
 
 local CACHE_TTL_MS = 300000
@@ -31,107 +29,115 @@ local function run_cmd(...)
   end
 end
 
-local RUN_ACTIONS = record_actions("runs", {
-  {
-    text = "󰑓 re-run",
-    hl = HL.ok,
-    argv = run_cmd("rerun"),
-    info = "Re-running ",
-    success = "Re-run triggered: ",
-    failed = "Failed to re-run: ",
-  },
-  {
-    text = "󰑓 re-run failed jobs",
-    hl = HL.warn,
-    argv = run_cmd("rerun", "--failed"),
-    info = "Re-running failed jobs for ",
-    success = "Re-run failed jobs triggered: ",
-    failed = "Failed to re-run failed jobs: ",
-  },
-  {
-    text = " view log",
-    hl = HL.info,
-    run = function(run)
-      run.repo.terminal({ "gh", "run", "view", run.id, "--log" }, { pager = "less -R" })
-    end,
-  },
-  {
-    text = " view log (failed)",
-    hl = HL.info,
-    run = function(run)
-      run.repo.terminal({ "gh", "run", "view", run.id, "--log-failed" }, { pager = "less -R" })
-    end,
-  },
-  {
-    text = " watch live",
-    hl = HL.info,
-    run = function(run)
-      run.repo.terminal({ "gh", "run", "watch", run.id })
-    end,
-  },
-  {
-    text = "󰹪 view jobs",
-    hl = HL.info,
-    run = function(run)
-      run.repo.terminal({ "gh", "run", "view", run.id }, { pager = "less" })
-    end,
-  },
-  {
-    text = "󰊯 open in browser",
-    hl = HL.info,
-    run = function(run)
-      run.repo.run({ "gh", "run", "view", run.id, "--web" }, {
-        notify = notify_opts,
-        suppress_notify = true,
-        failed_label = "Failed to open browser: ",
-      })
-    end,
-  },
-  {
-    text = " copy URL",
-    hl = HL.info,
-    run = function(run)
-      if run.url and run.url ~= "" then
-        vim.fn.setreg("+", run.url)
-        vim.notify("Copied: " .. run.url, vim.log.levels.INFO, notify_opts)
-      else
-        vim.notify("No URL for this run", vim.log.levels.WARN, notify_opts)
-      end
-    end,
-  },
-  {
-    text = " download artifacts",
-    hl = HL.info,
-    run = function(run)
-      custom_input("  Download dir ", { default = "." }, function(dir)
-        -- relative to where Neovim is, not to the run's repo, which gh runs in
-        local target = vim.fn.fnamemodify((dir and dir ~= "") and dir or ".", ":p")
-        run.repo.run({ "gh", "run", "download", run.id, "-D", target }, {
+local run_menu = record_actions.menu("runs", {
+  id = function(run)
+    return run.databaseId
+  end,
+  title = function(run)
+    return "(" .. (run.workflowName or "") .. ")"
+  end,
+  actions = {
+    {
+      text = "󰑓 re-run",
+      hl = HL.ok,
+      argv = run_cmd("rerun"),
+      info = "Re-running ",
+      success = "Re-run triggered: ",
+      failed = "Failed to re-run: ",
+    },
+    {
+      text = "󰑓 re-run failed jobs",
+      hl = HL.warn,
+      argv = run_cmd("rerun", "--failed"),
+      info = "Re-running failed jobs for ",
+      success = "Re-run failed jobs triggered: ",
+      failed = "Failed to re-run failed jobs: ",
+    },
+    {
+      text = " view log",
+      hl = HL.info,
+      run = function(run)
+        run.repo.terminal({ "gh", "run", "view", run.id, "--log" }, { pager = "less -R" })
+      end,
+    },
+    {
+      text = " view log (failed)",
+      hl = HL.info,
+      run = function(run)
+        run.repo.terminal({ "gh", "run", "view", run.id, "--log-failed" }, { pager = "less -R" })
+      end,
+    },
+    {
+      text = " watch live",
+      hl = HL.info,
+      run = function(run)
+        run.repo.terminal({ "gh", "run", "watch", run.id })
+      end,
+    },
+    {
+      text = "󰹪 view jobs",
+      hl = HL.info,
+      run = function(run)
+        run.repo.terminal({ "gh", "run", "view", run.id }, { pager = "less" })
+      end,
+    },
+    {
+      text = "󰊯 open in browser",
+      hl = HL.info,
+      run = function(run)
+        run.repo.run({ "gh", "run", "view", run.id, "--web" }, {
           notify = notify_opts,
-          info_label = "Downloading artifacts for " .. run.label .. "...",
-          success_label = "Artifacts downloaded to " .. target,
-          failed_label = "Failed to download artifacts: ",
+          suppress_notify = true,
+          failed_label = "Failed to open browser: ",
         })
-      end)
-    end,
-  },
-  {
-    text = "󰜺 cancel",
-    hl = HL.err,
-    argv = run_cmd("cancel"),
-    confirm = " 󰜺 Cancel run %s?",
-    info = "Cancelling ",
-    success = "Cancelled: ",
-    failed = "Failed to cancel: ",
-  },
-  {
-    text = " delete",
-    hl = HL.err,
-    argv = run_cmd("delete"),
-    confirm = " 󰧧 DELETE run %s?",
-    info = "Deleting ",
-    success = "Deleted: ",
-    failed = "Failed to delete: ",
+      end,
+    },
+    {
+      text = " copy URL",
+      hl = HL.info,
+      run = function(run)
+        if run.url and run.url ~= "" then
+          vim.fn.setreg("+", run.url)
+          vim.notify("Copied: " .. run.url, vim.log.levels.INFO, notify_opts)
+        else
+          vim.notify("No URL for this run", vim.log.levels.WARN, notify_opts)
+        end
+      end,
+    },
+    {
+      text = " download artifacts",
+      hl = HL.info,
+      run = function(run)
+        custom_input("  Download dir ", { default = "." }, function(dir)
+          -- relative to where Neovim is, not to the run's repo, which gh runs in
+          local target = vim.fn.fnamemodify((dir and dir ~= "") and dir or ".", ":p")
+          run.repo.run({ "gh", "run", "download", run.id, "-D", target }, {
+            notify = notify_opts,
+            info_label = "Downloading artifacts for " .. run.label .. "...",
+            success_label = "Artifacts downloaded to " .. target,
+            failed_label = "Failed to download artifacts: ",
+          })
+        end)
+      end,
+    },
+    {
+      text = "󰜺 cancel",
+      hl = HL.err,
+      argv = run_cmd("cancel"),
+      confirm = " 󰜺 Cancel run %s?",
+      info = "Cancelling ",
+      success = "Cancelled: ",
+      failed = "Failed to cancel: ",
+    },
+    {
+      text = " delete",
+      hl = HL.err,
+      argv = run_cmd("delete"),
+      confirm = " 󰧧 DELETE run %s?",
+      info = "Deleting ",
+      success = "Deleted: ",
+      failed = "Failed to delete: ",
+    },
   },
 })
 
@@ -147,18 +153,9 @@ local open_actions_picker = pickers.resource_list({
     return run_view.row(item._run)
   end,
   on_confirm = function(item)
-    local run = item._run
-    local id = tostring(run.databaseId)
-    local ctx = vim.tbl_extend(
-      "force",
-      run,
-      { repo = repository.at(run.root), id = id, label = "#" .. id .. " (" .. (run.workflowName or "") .. ")" }
-    )
+    local _, show = run_menu(item._run)
 
-    pickers.action_menu(RUN_ACTIONS, ctx, nil, {
-      title = "  Action ",
-      height = 0.55,
-    })
+    show({ title = "  Action ", height = 0.55 })
   end,
 })
 
@@ -186,25 +183,27 @@ local function open_workflow_dispatch()
         text = (wf.state == "active" and "  " or "  ") .. wf.name,
         _id = tostring(wf.id),
         _name = wf.name,
-        root = wf.root,
+        _workflow = wf,
         hl = wf.state == "active" and HL.ok or HL.muted,
       })
     end
 
     pickers.menu_picker(items, function(item)
       -- ask the listed repo, which `gh` runs in: the current buffer may belong to another one
-      context.branch(function(branch)
+      local repo = record_actions.repo(item._workflow)
+
+      repo.head(function(branch)
         if branch == "" then
           vim.notify("No branch checked out (detached HEAD)", vim.log.levels.WARN, notify_opts)
           return
         end
 
-        repository.at(item.root).change("runs", { "gh", "workflow", "run", item._id, "--ref", branch }, {
+        repo.change("runs", { "gh", "workflow", "run", item._id, "--ref", branch }, {
           info_label = "Dispatching " .. item._name .. " on " .. branch .. "...",
           success_label = "Triggered " .. item._name .. " on " .. branch,
           failed_label = "Failed to dispatch workflow: ",
         })
-      end, item.root)
+      end)
     end, {
       title = "  Run workflow ",
       height = 0.4,
