@@ -1,7 +1,6 @@
 -- Git command operations (add, checkout, stash, reset, commit, push, log, ...)
 -- Each opens its flow repo first: what it lists, asks and changes is there.
 local input = require("config.utils.input")
-local exec = require("config.utils.exec")
 local pickers = require("config.utils.picker")
 local repository = require("config.features.git.repo")
 local custom_input = input.custom_input
@@ -466,7 +465,7 @@ function M.git_merge_branch()
 end
 
 function M.git_blame()
-  local file = vim.fn.expand("%:.")
+  local file = vim.fn.expand("%:p")
 
   if file == "" then
     vim.notify("No file in buffer", vim.log.levels.WARN, notify_opts)
@@ -475,7 +474,10 @@ function M.git_blame()
 
   local line = vim.fn.line(".")
 
-  exec.query({ "git", "blame", "-L", line .. "," .. line, "--", file }, {}, function(blame, err)
+  -- a file's flow repo is its own, which need not be the one Neovim is in
+  local repo = repository.at(vim.fs.dirname(file))
+
+  repo.query({ "git", "blame", "-L", line .. "," .. line, "--", vim.fs.basename(file) }, function(blame, err)
     if not blame then
       vim.notify("Blame failed: " .. err, vim.log.levels.ERROR, notify_opts)
       return
