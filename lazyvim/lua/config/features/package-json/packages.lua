@@ -50,10 +50,11 @@ local function package_actions(current)
   end
 
   --- One command over everything picked.
-  local function change(text, action, verb)
+  local function change(text, action, verb, confirm)
     return {
       text = text,
       takes = "all",
+      confirm = confirm,
       argv = function(packages)
         return current:command(
           action,
@@ -82,7 +83,9 @@ local function package_actions(current)
       end,
     },
     change("󰚰 update", "update", "Updating"),
-    change(" uninstall", "uninstall", "Uninstalling"),
+    change(" uninstall", "uninstall", "Uninstalling", function(packages)
+      return " 󰧧 Uninstall " .. #packages .. " package(s)?"
+    end),
     {
       text = " homepage",
       run = function(p)
