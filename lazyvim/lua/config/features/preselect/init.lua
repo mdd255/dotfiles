@@ -1,5 +1,5 @@
 -- Helix-style "select, then act". w/b/l/L highlight text while Neovim stays in
--- Normal mode; c/y/d/p/z/S act on it, any other command drops it.
+-- Normal mode; c/y/d/p and the keys that opt in with `accept` act on it, any other command drops it.
 local keymap = require("config.utils.keymap")
 local positions = require("config.features.preselect.text")
 local map, feed, typed_count, before, line_at =
@@ -81,13 +81,6 @@ local actions = {
   d = operate("d"),
   y = operate("y"),
   p = operate("P"), -- P keeps the register
-  z = operate("z", true),
-  Z = operate("Z", true),
-  S = operate("S", true),
-  [";"] = operate(";", true),
-  si = operate("si", true),
-  fw = operate("fw", true),
-  gpb = operate("gpb", true),
   -- grow this selection to the surrounding node, instead of starting over at the cursor
   ["<Tab>"] = function()
     local count = typed_count()
@@ -101,6 +94,13 @@ local actions = {
     vim.cmd("nohlsearch")
   end,
 }
+
+--- Let the Visual mapping of `lhs` work on a selection too. Call it where the key is mapped: a key
+--- that has not opted in drops the selection, as any other command does.
+---@param lhs string
+function M.accept(lhs)
+  actions[lhs] = operate(lhs, true)
+end
 
 local repeat_find, undo_find
 

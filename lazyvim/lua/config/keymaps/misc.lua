@@ -85,3 +85,4 @@ map({
     { modes = { "i", "n", "t" }, desc = "Maximize current window" },
   },
 })
+require("config.features.preselect").accept(";")

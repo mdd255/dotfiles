@@ -168,6 +168,10 @@ function M.setup()
     { "S", wrap, { expr = true, desc = "Wrap selection" } },
   }, nil, { modes = "x", silent = false })
 
+  for _, lhs in ipairs({ "z", "Z", "S" }) do
+    require("config.features.preselect").accept(lhs)
+  end
+
   local mc = require("multicursor-nvim")
 
   mc.addKeymapLayer(function(layer)

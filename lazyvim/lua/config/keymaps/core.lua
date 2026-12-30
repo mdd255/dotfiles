@@ -107,3 +107,4 @@ map({
     { modes = { "n", "x" }, desc = "Substitute form" },
   },
 })
+require("config.features.preselect").accept("si")
