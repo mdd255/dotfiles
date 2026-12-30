@@ -82,23 +82,40 @@ local function update_mason(on_done)
         end
       end
 
-      for _, pkg in ipairs(registry.get_installed_packages()) do
+      local function install(pkg)
         local from, to = pkg:get_installed_version(), pkg:get_latest_version()
 
-        if from ~= to and not pkg:is_installing() then
-          pending = pending + 1
-          pkg:install({}, function(success)
-            vim.schedule(function()
-              if success then
-                table.insert(updated, pkg.name)
-              else
-                table.insert(failed, pkg.name)
-              end
-
-              step()
-            end)
-          end)
+        if from == to or pkg:is_installing() then
+          return
         end
+
+        pkg:install({}, function(success)
+          vim.schedule(function()
+            if success then
+              table.insert(updated, pkg.name)
+            else
+              table.insert(failed, pkg.name)
+            end
+
+            step()
+          end)
+        end)
+
+        -- counted once started: the callback cannot run before this returns
+        pending = pending + 1
+      end
+
+      -- nothing here may throw past `step`, which gives the lock back
+      local listed, err = pcall(function()
+        for _, pkg in ipairs(registry.get_installed_packages()) do
+          if not pcall(install, pkg) then
+            table.insert(failed, pkg.name)
+          end
+        end
+      end)
+
+      if not listed then
+        table.insert(failed, tostring(err))
       end
 
       step()
@@ -141,7 +158,7 @@ local function update(show, on_done)
 
   local runner = require("lazy").update({ show = show })
 
-  runner:wait(function()
+  local function plugin_results()
     local updated, failed = {}, {}
 
     for _, plugin in pairs(require("lazy.core.config").plugins) do
@@ -156,7 +173,14 @@ local function update(show, on_done)
 
     table.sort(updated)
     has_failure = has_failure or #failed > 0
-    summary.plugins = section("Plugins", updated, failed)
+
+    return section("Plugins", updated, failed)
+  end
+
+  runner:wait(function()
+    local ok, result = pcall(plugin_results)
+    has_failure = has_failure or not ok
+    summary.plugins = ok and result or ("- Plugins: " .. tostring(result))
     finish()
   end)
 
