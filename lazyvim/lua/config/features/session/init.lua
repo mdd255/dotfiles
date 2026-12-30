@@ -1,4 +1,4 @@
--- Tidying up after a session load: which tabs, buffers and language servers survive it.
+-- Switching sessions: terminals go before one is loaded, and afterwards what it left behind is tidied.
 local M = {}
 
 local function is_blank_buf(buf)
@@ -60,6 +60,38 @@ local function cleanup_stale_buffers_and_clients()
       client:stop(true)
     end
   end
+end
+
+--- Run `load`, which loads another session, once the terminals are gone: theirs is not its business.
+---@param load fun()
+function M.switch(load)
+  for _, buf in ipairs(vim.api.nvim_list_bufs()) do
+    if vim.bo[buf].buftype == "terminal" then
+      vim.api.nvim_buf_delete(buf, { force = true })
+    end
+  end
+
+  load()
+end
+
+local pending = false
+
+--- To call on SessionLoadPost, which fires once per loaded buffer (doautoall) while the session is
+--- still being sourced: tabs are not final yet, so wait for it to settle, then tidy once.
+---@param settled fun() for what can wait until well after the load
+function M.loaded(settled)
+  if pending then
+    return
+  end
+
+  pending = true
+
+  vim.defer_fn(function()
+    pending = false
+    M.tidy()
+  end, 100)
+
+  vim.defer_fn(settled, 10000)
 end
 
 --- Close tabs and buffers the session left blank, then what belongs outside its directory.

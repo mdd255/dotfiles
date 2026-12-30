@@ -69,12 +69,9 @@ return {
       prompt = " ",
       actions = {
         load_session_no_terminals = function(picker, item)
-          for _, buf in ipairs(vim.api.nvim_list_bufs()) do
-            if vim.bo[buf].buftype == "terminal" then
-              vim.api.nvim_buf_delete(buf, { force = true })
-            end
-          end
-          Snacks.picker.actions.load_session(picker, item)
+          require("config.features.session").switch(function()
+            Snacks.picker.actions.load_session(picker, item)
+          end)
         end,
         clear_input = function(p)
           p.input:set("")

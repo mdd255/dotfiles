@@ -58,26 +58,12 @@ vim.api.nvim_create_autocmd("FileType", {
   end,
 })
 
-local session_cleanup_pending = false
-
 vim.api.nvim_create_autocmd("SessionLoadPost", {
   group = vim.api.nvim_create_augroup("SessionLoadPostHook", { clear = true }),
   callback = function()
-    -- fires once per loaded buffer (doautoall) while the session is still being
-    -- sourced, so tabs aren't final yet: wait for it to settle, then clean up once
-    if session_cleanup_pending then
-      return
-    end
-    session_cleanup_pending = true
-
-    vim.defer_fn(function()
-      session_cleanup_pending = false
-      require("config.features.session").tidy()
-    end, 100)
-
-    vim.defer_fn(function()
+    require("config.features.session").loaded(function()
       require("config.features.git").warm_gh_cache()
-    end, 10000)
+    end)
   end,
 })
 

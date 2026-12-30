@@ -77,4 +77,42 @@ H.test("only language servers rooted outside are stopped", function()
   H.eq({ "away" }, stopped)
 end)
 
+H.test("switching removes terminals before the session is loaded", function()
+  vim.cmd.enew()
+  vim.fn.jobstart({ "sleep", "5" }, { term = true })
+  local buf = vim.api.nvim_get_current_buf()
+  vim.cmd.enew()
+  local alive
+
+  session.switch(function()
+    alive = vim.api.nvim_buf_is_valid(buf)
+  end)
+
+  H.eq(false, alive)
+end)
+
+H.test("a load is reported per buffer, and followed up once", function()
+  local defer, later, warmed = vim.defer_fn, {}, 0
+  vim.defer_fn = function(fn, ms)
+    later[#later + 1] = { fn = fn, ms = ms }
+  end
+  local function warm()
+    warmed = warmed + 1
+  end
+
+  session.loaded(warm)
+  session.loaded(warm)
+  H.eq({ 100, 10000 }, { later[1].ms, later[2].ms })
+  H.eq(2, #later)
+
+  later[1].fn()
+  later[2].fn()
+  H.eq(1, warmed)
+
+  -- the next load is followed up again
+  session.loaded(warm)
+  H.eq(4, #later)
+  vim.defer_fn = defer
+end)
+
 H.done()
