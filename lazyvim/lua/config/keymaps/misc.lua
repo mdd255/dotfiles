@@ -56,7 +56,7 @@ map({
       vim.cmd.normal({ args = { count .. "gc_" }, bang = false })
       vim.cmd.normal({ args = { count .. "j" }, bang = true })
     end,
-    { desc = "Comment", remap = true },
+    { desc = "Comment", remap = true, selection = true },
   },
 
   -- Open Claude in new tab (cmd picked by cwd path)
@@ -85,4 +85,3 @@ map({
     { modes = { "i", "n", "t" }, desc = "Maximize current window" },
   },
 })
-require("config.features.preselect").accept(";")

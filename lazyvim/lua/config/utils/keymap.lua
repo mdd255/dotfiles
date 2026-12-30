@@ -1,5 +1,6 @@
 local M = {}
 
+--- `opts.selection`: the key's Visual mapping acts on a preselect selection too, instead of dropping it.
 function M.map(lhs, rhs, opts)
   if type(lhs) == "string" then
     lhs = { { lhs, rhs, opts } }
@@ -15,6 +16,9 @@ function M.map(lhs, rhs, opts)
       local key_opts = vim.tbl_deep_extend("force", {}, default_opts, item[3] or {})
       local modes = key_opts.modes or { "n", "x" }
       key_opts.modes = nil
+
+      local selection = key_opts.selection
+      key_opts.selection = nil
 
       if type(modes) ~= "table" then
         modes = { modes }
@@ -37,6 +41,10 @@ function M.map(lhs, rhs, opts)
       end
 
       vim.keymap.set(modes, key, command, key_opts)
+
+      if selection then
+        require("config.features.preselect").accept(key)
+      end
     end
   end
 end

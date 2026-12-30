@@ -409,12 +409,15 @@ return {
       { "fp", "<cmd>lua Snacks.picker.projects()<Cr>", { desc = "Find projects" } },
       { "fk", "<cmd>lua Snacks.picker.keymaps()<Cr>", { desc = "Find keymaps" } },
       { "fh", "<cmd>lua Snacks.picker.highlights()<Cr>", { desc = "Find highlights" } },
-      { "fw", "<cmd>lua Snacks.picker.grep_word()<Cr>", { desc = "Grep word/selection", modes = { "n", "x" } } },
+      {
+        "fw",
+        "<cmd>lua Snacks.picker.grep_word()<Cr>",
+        { desc = "Grep word/selection", modes = { "n", "x" }, selection = true },
+      },
       { "fo", "<cmd>lua Snacks.picker.command_history()<Cr>", { desc = "Find command history" } },
       { "fu", "<cmd>lua Snacks.picker.undo()<Cr>", { desc = "Find undo history" } },
       { "fn", "<cmd>lua Snacks.picker.notifications()<Cr>", { desc = "Find notifications" } },
     }, { modes = "n" })
-    require("config.features.preselect").accept("fw")
 
     local snacks_augroup = vim.api.nvim_create_augroup("SnacksConfig", { clear = true })
 

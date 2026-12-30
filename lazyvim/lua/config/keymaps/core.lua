@@ -104,7 +104,6 @@ map({
     function()
       require("config.features.substitute").open(vim.fn.mode():match("[vV\22]") ~= nil)
     end,
-    { modes = { "n", "x" }, desc = "Substitute form" },
+    { modes = { "n", "x" }, desc = "Substitute form", selection = true },
   },
 })
-require("config.features.preselect").accept("si")

@@ -15,7 +15,7 @@ map({
     function()
       Snacks.gitbrowse()
     end,
-    { modes = { "n", "x" }, desc = "Git browse on remote" },
+    { modes = { "n", "x" }, desc = "Git browse on remote", selection = true },
   },
 
   -- Git diff
@@ -67,5 +67,3 @@ map({
   { "gcp", git.git_cherry_pick, { desc = "Git cherry-pick" } },
   { "gcd", git.git_cherry_pick_abort, { desc = "Git cherry-pick abort" } },
 })
-
-require("config.features.preselect").accept("gpb")
