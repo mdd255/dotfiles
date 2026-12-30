@@ -61,6 +61,7 @@ local pr_menu = record_actions.menu("remote", {
       text = "󰿄 Checkout",
       hl = HL.ok,
       kind = "local",
+      reads_github = true,
       argv = pr_cmd("checkout"),
       info = "Checking out ",
       success = "Checked out: ",
@@ -91,6 +92,7 @@ local pr_menu = record_actions.menu("remote", {
       run = function(pr)
         pr.repo.change("local", { "gh", "pr", "checkout", pr.id }, {
           quiet = true,
+          reads_github = true,
           failed_label = "Failed to checkout for diff: ",
           after = function()
             pr.repo.diff(pr.baseRefName .. "...HEAD")

@@ -13,12 +13,15 @@ local function note(...)
   )
 end
 
-local bound = {}
+local bound, reads = {}, {}
 local repo = {
   head = function(callback)
     callback("feat")
   end,
   change = function(kind, cmd, w)
+    if w.reads_github then
+      reads[#reads + 1] = table.concat(cmd, " ")
+    end
     note(kind, table.concat(cmd, " "), w.confirm or "", w.info_label or "", w.success_label or "", w.failed_label)
   end,
   run = function(cmd)
@@ -233,6 +236,14 @@ H.test("the actions of a listed record act in the repo it was listed from", func
   actions.gh_workflow_dispatch()
 
   H.eq({ "/pr", "/run", "/repo" }, bound)
+end)
+
+H.test("only checking a PR out leaves GitHub as it was", function()
+  reads = {}
+  pr_menu("new")
+  run_menu(".")
+
+  H.eq({ "gh pr checkout 5", "gh pr checkout 5" }, reads)
 end)
 
 H.done()

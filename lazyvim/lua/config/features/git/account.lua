@@ -85,10 +85,9 @@ local function repo_git_user(root, callback)
 end
 
 ---@param callback fun()
----@param root? string the repo whose git user counts; the current one by default
----@param on_unusable? fun() called instead of `callback` when that account cannot be used;
---- without it the callback runs anyway, after a warning
-function M.ensure_gh_account(callback, root, on_unusable)
+---@param root? string
+---@param on_unusable? fun() called instead of `callback` when that account cannot be used
+local function ensure_gh_account(callback, root, on_unusable)
   root = root or cache.root()
 
   if verified[root] and cache.now() - verified[root] < VERIFIED_MS then
@@ -166,6 +165,22 @@ function M.ensure_gh_account(callback, root, on_unusable)
       end)
     end)
   end)
+end
+
+--- Run `callback`, which only reads GitHub, under the repo account. When that account cannot be
+--- used, it runs anyway, after a warning.
+---@param callback fun()
+---@param root? string the repo whose git user counts; the current one by default
+function M.for_read(callback, root)
+  ensure_gh_account(callback, root)
+end
+
+--- The same for `callback`, which changes GitHub: it is refused instead.
+---@param callback fun()
+---@param root? string
+---@param on_refused? fun()
+function M.for_write(callback, root, on_refused)
+  ensure_gh_account(callback, root, on_refused or function() end)
 end
 
 --- The gh login if already cached, else nil. Never waits: asks in the background for next time.

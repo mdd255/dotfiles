@@ -22,7 +22,8 @@ local M = {
 
 ---@param kind "remote"|"runs"|"local"
 ---@param cmd string[]
----@param words table as for the shared change module's `run`
+---@param words table as for the shared change module's `run`, plus `reads_github`: a `gh` command
+--- is taken to change GitHub, and is refused under another account, unless it says it only reads
 local function run(_, kind, cmd, words)
   core.check(kind)
 
@@ -31,8 +32,7 @@ local function run(_, kind, cmd, words)
 
   local with = vim.tbl_extend("keep", words, { cwd = root })
 
-  -- a local gh command (`gh pr checkout`) only reads from GitHub: another account warns, not refuses
-  repo_gh.under_account(cmd, kind == "local", root, function()
+  repo_gh.under_account(cmd, words.reads_github == true, root, function()
     core.run(kind, cmd, with, root)
   end, words.on_failure)
 end

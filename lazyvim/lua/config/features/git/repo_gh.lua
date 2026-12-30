@@ -30,7 +30,7 @@ function M.resource(spec)
   function R.get(callback, variant, root)
     root = root or cache.root()
 
-    account.ensure_gh_account(function()
+    account.for_read(function()
       inner.get(callback, variant, root)
     end, root)
   end
@@ -38,7 +38,7 @@ function M.resource(spec)
   function R.load(callback, variant, on_fail, root)
     root = root or cache.root()
 
-    account.ensure_gh_account(function()
+    account.for_read(function()
       inner.load(callback, variant, on_fail, root)
     end, root)
   end
@@ -62,14 +62,14 @@ end
 ---@param root? string
 ---@param on_refused? fun()
 function M.ensure(action, root, on_refused)
-  account.ensure_gh_account(action, root, on_refused or function() end)
+  account.for_write(action, root, on_refused)
 end
 
 --- Run `action`, which only reads GitHub, under the repo account.
 ---@param action fun()
 ---@param root? string
 function M.read(action, root)
-  account.ensure_gh_account(action, root)
+  account.for_read(action, root)
 end
 
 --- Run `action`, which runs `argv` to make a change, under the credentials it needs. git has its

@@ -61,14 +61,15 @@ H.test("staleness can be stated for a command run elsewhere", function()
   H.eq({ "prs /form", "runs /form" }, dropped)
 end)
 
-H.test("only a local change asks the account for a read", function()
+H.test("a change writes to GitHub unless it says it only reads", function()
   reset()
-  change("local", { "gh" }, { cwd = "/r" })
+  change("local", { "gh" }, { cwd = "/r", reads_github = true })
   H.eq({ "read gh /r", "gh /r" }, ran)
   H.eq({}, dropped)
 
+  -- what it makes stale says nothing about GitHub
   reset()
-  change("runs", { "gh" }, { cwd = "/r" })
+  change("local", { "gh" }, { cwd = "/r" })
   H.eq("write gh /r", ran[1])
 end)
 

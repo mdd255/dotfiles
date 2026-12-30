@@ -6,6 +6,7 @@
 --   info?, success        notifications, followed by the record's label
 --   failed                notification, followed by the error
 --   kind?                 what it makes stale, when not the list's kind (see change.lua)
+--   reads_github?         its command leaves GitHub as it was, as `gh pr checkout` does
 -- Others have a `run(record)` of their own.
 local pickers = require("config.utils.picker")
 local repository = require("config.features.git.repo")
@@ -28,6 +29,7 @@ local function describe(kind, actions)
             info_label = action.info and (action.info .. record.label .. "..."),
             success_label = action.success .. record.label,
             failed_label = action.failed,
+            reads_github = action.reads_github,
           })
         end
 
