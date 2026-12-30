@@ -76,7 +76,7 @@ function M.lines(data)
   return lines
 end
 
-local function show(lines)
+local function show(lines, in_new_tab)
   local buf = vim.api.nvim_create_buf(false, true)
 
   vim.api.nvim_buf_set_lines(buf, 0, -1, false, lines)
@@ -85,7 +85,14 @@ local function show(lines)
   vim.bo[buf].bufhidden = "wipe"
   result.frame(buf)
 
-  local win = vim.api.nvim_open_win(buf, true, { split = "right", win = -1 })
+  local win
+
+  if in_new_tab then
+    vim.cmd("tab sbuffer " .. buf)
+    win = vim.api.nvim_get_current_win()
+  else
+    win = vim.api.nvim_open_win(buf, true, { split = "right", win = -1 })
+  end
 
   -- wrapped or concealed text would break a table
   vim.wo[win][0].wrap = false
@@ -94,6 +101,9 @@ local function show(lines)
 end
 
 function M.open()
+  -- a problem already fills its tab; asked now, before the answer finds another one
+  local in_new_tab = require("config.features.hackerrank.problem").shown_here()
+
   vim.notify("Loading account...", vim.log.levels.INFO, { title = "HackerRank", id = LOADING_ID, timeout = false })
 
   api.me(function(me, me_err)
@@ -129,7 +139,7 @@ function M.open()
             hackerrank.notify("Could not load: " .. table.concat(failed, ", "), vim.log.levels.WARN)
           end
 
-          show(M.lines(data))
+          show(M.lines(data), in_new_tab)
         end
       end)
     end

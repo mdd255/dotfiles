@@ -23,10 +23,19 @@ local function placeholder(buf)
   end
 end
 
+local function close_output()
+  if output and vim.api.nvim_buf_is_valid(output) then
+    for _, shown in ipairs(vim.fn.win_findbuf(output)) do
+      pcall(vim.api.nvim_win_close, shown, false)
+    end
+  end
+end
+
 local function show(lines, verdict)
   if not (output and vim.api.nvim_buf_is_valid(output)) then
     output = vim.api.nvim_create_buf(false, true)
     vim.bo[output].bufhidden = "hide"
+    vim.b[output].hackerrank_pane = true
     vim.keymap.set("n", "q", "<cmd>close<cr>", { buffer = output })
   end
 
@@ -100,6 +109,15 @@ function M.custom()
     inputs[problem.slug] = entry
 
     vim.bo[buf].bufhidden = "hide"
+    vim.b[buf].hackerrank_pane = true
+    -- the results belong to this input, so they leave with it
+    vim.api.nvim_create_autocmd("BufWinLeave", {
+      buffer = buf,
+      callback = function()
+        -- windows cannot be closed while one is closing
+        vim.schedule(close_output)
+      end,
+    })
     vim.api.nvim_buf_set_name(buf, ("hackerrank://%d/input (Enter runs)"):format(buf))
     vim.keymap.set("n", "q", "<cmd>close<cr>", { buffer = buf })
     placeholder(buf)
@@ -128,11 +146,7 @@ function M.custom()
   end
 
   -- the results give up their place, then come back under the input on the next run
-  if output and vim.api.nvim_buf_is_valid(output) then
-    for _, shown in ipairs(vim.fn.win_findbuf(output)) do
-      vim.api.nvim_win_close(shown, false)
-    end
-  end
+  close_output()
 
   win = vim.api.nvim_open_win(entry.buf, true, { split = "below", win = -1, height = 4 })
   -- the results opening under it must not stretch it

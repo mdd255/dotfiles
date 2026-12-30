@@ -64,7 +64,16 @@ map({
   { "V", "v$", { desc = "Visual to end of line" } },
   { "go", "%", { modes = { "n", "v" }, desc = "Goto matching pair" } },
   { "U", "<C-r>", { desc = "Redo" } },
-  { "<Leader>q", "<cmd>q<Cr>", { desc = "Close current window" } },
+  {
+    "<Leader>q",
+    function()
+      -- a problem is several windows, which close together
+      if not require("config.features.hackerrank.problem").close() then
+        vim.cmd.quit()
+      end
+    end,
+    { desc = "Close current window" },
+  },
   { "ss", "<cmd>w<Cr>", { desc = "Save" } },
   { "<Leader>v", "V", { desc = "Visual line mode", silent = false } },
   { "0", "^" },

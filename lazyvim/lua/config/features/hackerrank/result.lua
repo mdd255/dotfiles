@@ -66,14 +66,13 @@ end
 
 --- `rows` are lists of cells, each a value or a list of lines.
 function M.grid(headers, rows)
-  local widths, tall = {}, false
+  local widths = {}
 
   for column, header in ipairs(headers) do
     widths[column] = vim.fn.strdisplaywidth(header)
 
     for _, row in ipairs(rows) do
       row[column] = type(row[column]) == "table" and row[column] or cell(row[column])
-      tall = tall or #row[column] > 1
 
       for _, line in ipairs(row[column]) do
         widths[column] = math.max(widths[column], vim.fn.strdisplaywidth(line))
@@ -103,8 +102,7 @@ function M.grid(headers, rows)
   local lines = { rule("┌", "┬", "┐"), line(headers), rule("├", "┼", "┤") }
 
   for index, row in ipairs(rows) do
-    -- without rules, cases of several lines run into each other
-    if tall and index > 1 then
+    if index > 1 then
       lines[#lines + 1] = rule("├", "┼", "┤")
     end
 

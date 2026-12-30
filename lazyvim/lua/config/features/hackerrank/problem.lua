@@ -7,8 +7,14 @@ local statement = require("config.features.hackerrank.statement")
 
 local M = {}
 
-local function fetch(slug, cb)
+local LOADING_ID = "hackerrank_problem"
+
+local function fetch(slug, loading, cb)
+  vim.notify(loading, vim.log.levels.INFO, { title = "HackerRank", id = LOADING_ID, timeout = false })
+
   api.model("GET", "/challenges/" .. slug, nil, "No such problem", function(model, err)
+    require("snacks").notifier.hide(LOADING_ID)
+
     if not model then
       return hackerrank.report(err)
     end
@@ -66,6 +72,7 @@ local function show_statement(model, in_current_window)
   vim.bo[buf].filetype = "markdown"
   vim.bo[buf].modifiable = false
   vim.bo[buf].bufhidden = "wipe"
+  vim.b[buf].hackerrank_statement = true
 
   local win = 0
 
@@ -85,8 +92,42 @@ local function show_statement(model, in_current_window)
   chrome.bare(win)
 end
 
+local function is_problem(buf)
+  return vim.b[buf].hackerrank_statement == true or solution.of(buf) ~= nil
+end
+
+--- Whether this tab shows a problem.
+function M.shown_here()
+  return vim.iter(vim.api.nvim_tabpage_list_wins(0)):any(function(win)
+    return is_problem(vim.api.nvim_win_get_buf(win))
+  end)
+end
+
+--- Closes the problem of this tab: the solution, the statement and their input and result panes.
+---@return boolean closed  false when the current window is neither a solution nor a statement
+function M.close()
+  local current = vim.api.nvim_get_current_win()
+
+  if not is_problem(vim.api.nvim_win_get_buf(current)) then
+    return false
+  end
+
+  for _, win in ipairs(vim.api.nvim_tabpage_list_wins(0)) do
+    local buf = vim.api.nvim_win_is_valid(win) and vim.api.nvim_win_get_buf(win)
+
+    if buf and win ~= current and (is_problem(buf) or vim.b[buf].hackerrank_pane) then
+      vim.api.nvim_win_close(win, false)
+    end
+  end
+
+  -- last, and as :q does it, since it may be the only window left
+  vim.cmd.quit()
+
+  return true
+end
+
 function M.open(item)
-  fetch(item.slug, function(model)
+  fetch(item.slug, "Loading problem...", function(model)
     local lang = M.pick_lang(item.track, model.languages, hackerrank.config.lang)
 
     if not lang then
@@ -128,7 +169,7 @@ function M.switch_language()
   -- the answer and the choice come later, by when another window may have focus
   local win = vim.api.nvim_get_current_win()
 
-  fetch(context.slug, function(model)
+  fetch(context.slug, "Loading languages...", function(model)
     local items = vim.tbl_map(function(lang)
       local current = lang == context.lang and "  (current)" or ""
       return { text = solution.LANGS[lang].name .. current, value = lang }
