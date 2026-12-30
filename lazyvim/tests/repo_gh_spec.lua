@@ -146,6 +146,40 @@ H.test("a change is refused when the repo account cannot be used", function()
   H.eq({ false, 1 }, { ran_action, refused })
 end)
 
+H.test("only what runs through gh depends on the gh account", function()
+  reset("work", "home")
+  pinned = true
+  local did = {}
+
+  local function try(name, argv, reads_only)
+    repo_gh.under_account(argv, reads_only, here, function()
+      did[#did + 1] = name
+    end, function()
+      did[#did + 1] = name .. " refused"
+    end)
+    H.flush()
+  end
+
+  try("push", { "git", "push" }, false)
+  try("merge", { "gh", "pr", "merge" }, false)
+  try("checkout", { "gh", "pr", "checkout" }, true)
+
+  H.eq({ "push", "merge refused", "checkout" }, did)
+end)
+
+H.test("gh data is read as JSON in the given repo", function()
+  local exec = require("config.utils.exec")
+  local query, got = exec.query, nil
+  exec.query = function(argv, opts)
+    got = { argv, opts.cwd, opts.parse }
+  end
+
+  repo_gh.json({ "pr", "list" }, here, function() end)
+  exec.query = query
+
+  H.eq({ { "gh", "pr", "list" }, here, "json" }, got)
+end)
+
 H.test("a read goes ahead when the repo account cannot be used", function()
   reset("work", "home")
   pinned = true

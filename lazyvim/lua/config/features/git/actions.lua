@@ -173,7 +173,7 @@ local workflows = repo_gh.resource({
   label = "workflows",
   ttl = CACHE_TTL_MS,
   fetch = function(callback, root)
-    context.gh_json({ "workflow", "list", "--json", "name,id,state" }, root, callback)
+    repo_gh.json({ "workflow", "list", "--json", "name,id,state" }, root, callback)
   end,
 })
 

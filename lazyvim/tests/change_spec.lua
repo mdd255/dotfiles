@@ -14,14 +14,12 @@ end
 package.loaded["config.features.git.prs"] = cached("prs")
 package.loaded["config.features.git.runs"] = cached("runs")
 package.loaded["config.features.git.context"] = { notify_opts = {} }
+-- what the account allows is repo_gh's business: record what it was asked
+local allow
 package.loaded["config.features.git.repo_gh"] = {
-  ensure = function(action, root)
-    ran[#ran + 1] = "ensure " .. root
-    action()
-  end,
-  read = function(action, root)
-    ran[#ran + 1] = "account " .. root
-    action()
+  under_account = function(argv, reads_only, root, action, on_refused)
+    ran[#ran + 1] = (reads_only and "read " or "write ") .. argv[1] .. " " .. root
+    allow(action, on_refused)
   end,
 }
 package.loaded["config.utils.mutation"] = {
@@ -37,6 +35,9 @@ local change = require("config.features.git.change")
 
 local function reset()
   dropped, ran = {}, {}
+  allow = function(action)
+    action()
+  end
 end
 
 H.test("a remote change makes PRs and runs stale", function()
@@ -57,33 +58,15 @@ H.test("staleness can be stated for a command run elsewhere", function()
   H.eq({ "prs /form", "runs /form" }, dropped)
 end)
 
-H.test("a local gh command runs under the repo account, in its repo", function()
+H.test("only a local change asks the account for a read", function()
   reset()
   change("local", { "gh" }, { cwd = "/r" })
-  H.eq({ "account /r", "gh /r" }, ran)
+  H.eq({ "read gh /r", "gh /r" }, ran)
   H.eq({}, dropped)
-end)
 
-H.test("a local git command needs no account", function()
   reset()
-  change("local", { "git" }, {})
-  H.eq({ "git nil" }, ran)
-end)
-
-H.test("a git push needs no gh account, and still makes GitHub data stale", function()
-  reset()
-  package.loaded["config.features.git.repo_gh"].ensure = error
-  change("remote", { "git", "push" }, { cwd = "/r" })
-  H.eq({ "git /r" }, ran)
-  H.eq({ "prs /r", "runs /r" }, dropped)
-end)
-
-H.test("a GitHub change is refused with the account: nothing runs, nothing is dropped", function()
-  reset()
-  package.loaded["config.features.git.repo_gh"].ensure = function() end
-  change("remote", { "gh" }, { cwd = "/r" })
-  H.eq({}, ran)
-  H.eq({}, dropped)
+  change("runs", { "gh" }, { cwd = "/r" })
+  H.eq("write gh /r", ran[1])
 end)
 
 H.test("a push from a subdirectory makes the repo's data stale", function()
@@ -92,14 +75,14 @@ H.test("a push from a subdirectory makes the repo's data stale", function()
   vim.fn.mkdir(top .. "/.git", "p")
   vim.fn.mkdir(top .. "/sub", "p")
   change("remote", { "git", "push" }, { cwd = top .. "/sub" })
-  H.eq({ "git " .. top .. "/sub" }, ran)
+  H.eq("git " .. top .. "/sub", ran[2])
   H.eq({ "prs " .. top, "runs " .. top }, dropped)
 end)
 
-H.test("a refused GitHub change tells the caller it failed", function()
+H.test("a refused GitHub change runs nothing, drops nothing and tells the caller", function()
   reset()
   local failed = false
-  package.loaded["config.features.git.repo_gh"].ensure = function(_, _, on_refused)
+  allow = function(_, on_refused)
     on_refused()
   end
   change("remote", { "gh" }, {
@@ -109,19 +92,21 @@ H.test("a refused GitHub change tells the caller it failed", function()
     end,
   })
   H.eq(true, failed)
+  H.eq({ "write gh /r" }, ran)
+  H.eq({}, dropped)
 end)
 
-H.test("a GitHub change stays in the repo it started in", function()
+H.test("a change stays in the repo it started in", function()
   reset()
   local later
-  package.loaded["config.features.git.repo_gh"].ensure = function(action)
+  allow = function(action)
     later = action
   end
   change("remote", { "gh" }, {})
   local root = require("config.cache").root()
   vim.cmd.cd("/")
   later()
-  H.eq({ "gh " .. root }, ran)
+  H.eq("gh " .. root, ran[#ran])
   H.eq({ "prs " .. root, "runs " .. root }, dropped)
 end)
 

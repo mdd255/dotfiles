@@ -112,6 +112,9 @@ package.loaded["config.features.git.repo_gh"] = {
   ensure = function(action)
     action()
   end,
+  under_account = function(_, _, _, action)
+    action()
+  end,
 }
 
 local pr_create = require("config.features.git.pr_create")

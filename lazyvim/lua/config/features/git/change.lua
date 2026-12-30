@@ -29,22 +29,12 @@ local function run(_, kind, cmd, words)
   -- lists are cached by the top of the repo, and a command may run below it
   local root = words.cwd and (vim.fs.root(words.cwd, ".git") or words.cwd) or cache.root()
 
-  -- git has its own credentials: only what runs through gh depends on the gh account
-  if cmd[1] ~= "gh" then
-    core.run(kind, cmd, words, root)
-    return
-  end
-
-  local function run_in_repo()
-    core.run(kind, cmd, vim.tbl_extend("keep", words, { cwd = root }), root)
-  end
+  local with = vim.tbl_extend("keep", words, { cwd = root })
 
   -- a local gh command (`gh pr checkout`) only reads from GitHub: another account warns, not refuses
-  if kind == "local" then
-    repo_gh.read(run_in_repo, root)
-  else
-    repo_gh.ensure(run_in_repo, root, words.on_failure)
-  end
+  repo_gh.under_account(cmd, kind == "local", root, function()
+    core.run(kind, cmd, with, root)
+  end, words.on_failure)
 end
 
 return setmetatable(M, { __call = run })

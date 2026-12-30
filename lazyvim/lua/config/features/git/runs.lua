@@ -1,5 +1,4 @@
 -- The cached workflow run list, one per repo and filter.
-local context = require("config.features.git.context")
 local repo_gh = require("config.features.git.repo_gh")
 
 local RUNS_TTL_MS = 5 * 60 * 1000 -- 5m
@@ -18,7 +17,7 @@ local function fetch_runs(callback, root, filter)
     vim.list_extend(args, { "--status", filter.status })
   end
 
-  context.gh_json(args, root, callback)
+  repo_gh.json(args, root, callback)
 end
 
 return repo_gh.resource({

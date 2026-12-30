@@ -72,6 +72,30 @@ function M.read(action, root)
   account.ensure_gh_account(action, root)
 end
 
+--- Run `action`, which runs `argv` to make a change, under the credentials it needs. git has its
+--- own: only what runs through gh depends on the gh account.
+---@param argv string[]
+---@param reads_only boolean whether it leaves GitHub as it was, as `gh pr checkout` does
+---@param root string
+---@param action fun()
+---@param on_refused? fun()
+function M.under_account(argv, reads_only, root, action, on_refused)
+  if argv[1] ~= "gh" then
+    action()
+  elseif reads_only then
+    M.read(action, root)
+  else
+    M.ensure(action, root, on_refused)
+  end
+end
+
+---@param args string[] what follows `gh`
+---@param root? string
+---@param callback fun(data: table?, err?: string)
+function M.json(args, root, callback)
+  exec.query(vim.list_extend({ "gh" }, args), { cwd = root, parse = "json" }, callback)
+end
+
 ---@param argv string[]
 ---@param root? string
 ---@param opts table as for exec.exec_async
