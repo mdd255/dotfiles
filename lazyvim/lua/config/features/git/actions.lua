@@ -199,7 +199,7 @@ local function open_workflow_dispatch()
           return
         end
 
-        mutate_run({ repo = repository.at(item.root) }, { "gh", "workflow", "run", item._id, "--ref", branch }, {
+        repository.at(item.root).change("runs", { "gh", "workflow", "run", item._id, "--ref", branch }, {
           info_label = "Dispatching " .. item._name .. " on " .. branch .. "...",
           success_label = "Triggered " .. item._name .. " on " .. branch,
           failed_label = "Failed to dispatch workflow: ",

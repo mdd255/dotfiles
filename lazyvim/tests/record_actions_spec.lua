@@ -45,6 +45,9 @@ package.loaded["config.utils.picker"] = {
     return function() end
   end,
   cached = function() end,
+  menu_picker = function(items, on_confirm)
+    on_confirm(items[1])
+  end,
   action_menu = function(actions, ctx)
     menu = { actions = actions, ctx = ctx }
   end,
@@ -60,16 +63,25 @@ package.loaded["config.utils.input"] = {
 }
 package.loaded["config.features.git.repo_gh"] = {
   resource = function()
-    return {}
+    return {
+      load = function(callback)
+        callback({ { id = 3, name = "ci", state = "active", root = "/repo" } })
+      end,
+    }
   end,
 }
 for _, name in ipairs({ "prs", "runs", "account", "reviewers", "pr_create" }) do
   package.loaded["config.features.git." .. name] = {}
 end
-package.loaded["config.features.git.context"] = { notify_opts = {} }
+package.loaded["config.features.git.context"] = {
+  notify_opts = {},
+  branch = function(callback)
+    callback("feat")
+  end,
+}
 
 require("config.features.git.gh")
-require("config.features.git.actions")
+local actions = require("config.features.git.actions")
 
 --- What each action of the open menu does, by its name.
 local function all()
@@ -198,6 +210,15 @@ H.test("each run action sends its command, and dangerous ones ask first", functi
   H.eq("terminal | gh run view 9", did["view jobs"])
   H.eq("read | gh run view 9 --web", did["open in browser"])
   H.eq("read", did["download artifacts"]:sub(1, 4))
+end)
+
+H.test("dispatching a workflow runs it on the checked out branch", function()
+  log = {}
+  actions.gh_workflow_dispatch()
+
+  H.eq({
+    "runs | gh workflow run 3 --ref feat |  | Dispatching ci on feat... | Triggered ci on feat | Failed to dispatch workflow: ",
+  }, log)
 end)
 
 H.done()
