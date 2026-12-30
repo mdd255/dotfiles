@@ -29,6 +29,12 @@ local function fetch(callback, root, filter)
     vim.list_extend(args, { "--status", filter.status })
   end
 
+  for _, name in ipairs({ "branch", "workflow", "user" }) do
+    if filter[name] then
+      vim.list_extend(args, { "--" .. name, filter[name] })
+    end
+  end
+
   repo_gh.json(args, root, callback)
 end
 
@@ -37,7 +43,10 @@ local M = repo_gh.resource({
   label = "runs",
   ttl = RUNS_TTL_MS,
   key = function(filter)
-    return filter.status or "recent"
+    return table.concat(
+      { filter.status or "recent", filter.branch or "", filter.workflow or "", filter.user or "" },
+      "\n"
+    )
   end,
   fetch = fetch,
 })

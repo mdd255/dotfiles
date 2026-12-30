@@ -70,16 +70,25 @@ function M.from_form(data, previous)
   return filters
 end
 
+--- The tracks `filters` asks for: every one when none is picked.
+function M.tracks(filters)
+  local picked = filters.tracks or {}
+
+  return #picked > 0 and picked or query.FILTERS[1].allowed
+end
+
 function M.state()
-  local state = { track = "algorithms", filters = { status = { "unsolved" } } }
+  -- problem solving, until another track is picked
+  local state = { filters = { tracks = { "algorithms", "data-structures" }, status = { "unsolved" } } }
 
   local ok, saved = pcall(function()
     return vim.json.decode(table.concat(vim.fn.readfile(state_path), "\n"))
   end)
 
-  if ok and type(saved) == "table" and type(saved.track) == "string" then
-    state.track = saved.track
-    state.filters = type(saved.filters) == "table" and saved.filters or {}
+  if ok and type(saved) == "table" and type(saved.filters) == "table" then
+    state.filters = saved.filters
+    -- saved by the single track picker
+    state.filters.tracks = state.filters.tracks or { saved.track }
   end
 
   return state
@@ -97,7 +106,23 @@ local function update(change)
 end
 
 function M.set_filters(filters)
+  local function sorted(of)
+    local tracks = vim.list_slice(M.tracks(of))
+    table.sort(tracks)
+
+    return tracks
+  end
+
   update(function(state)
+    -- skills differ between tracks, so picked ones do not survive a change of tracks
+    if not vim.deep_equal(sorted(state.filters), sorted(filters)) then
+      for _, filter in ipairs(query.FILTERS) do
+        if filter.per_track then
+          filters[filter.name] = {}
+        end
+      end
+    end
+
     state.filters = filters
   end)
 end
@@ -106,18 +131,6 @@ end
 function M.set_skill(skill)
   update(function(state)
     state.filters.skills = skill and { skill } or {}
-  end)
-end
-
-function M.set_track(track)
-  update(function(state)
-    state.track = track
-
-    for _, filter in ipairs(query.FILTERS) do
-      if filter.per_track then
-        state.filters[filter.name] = {}
-      end
-    end
   end)
 end
 
@@ -131,10 +144,10 @@ local function fetch(track, filters, offset, cb, on_error)
   end)
 end
 
---- Every page, since the site cannot sort the way the list is shown. The first says how long a
+--- Every page of every track, since the site cannot sort the way the list is shown. The first says how long a
 --- page is and how many there are; the rest are asked for together. Any failed page is reported
---- once and ends in `on_fail`, never in a partial list.
-local function fetch_all(track, filters, cb, on_fail)
+--- once and ends in `on_fail`, never in a partial list. `cb` gets one list of models per track.
+local function fetch_all(tracks, filters, cb, on_fail)
   local failed = false
 
   local function fail(err)
@@ -148,70 +161,79 @@ local function fetch_all(track, filters, cb, on_fail)
     end
   end
 
-  fetch(track, filters, 0, function(first, total)
-    local pages, offsets = { first }, {}
+  local function fetch_track(track, finish)
+    fetch(track, filters, 0, function(first, total)
+      local pages, offsets = { first }, {}
 
-    if #first > 0 then
-      for offset = #first, total - 1, #first do
-        offsets[#offsets + 1] = offset
-      end
-    end
-
-    -- counted before anything is sent, so an answer that comes at once cannot finish early
-    local pending = #offsets
-
-    local function done()
-      local all = {}
-
-      for _, models in ipairs(pages) do
-        vim.list_extend(all, models)
-      end
-
-      cb(all)
-    end
-
-    if pending == 0 then
-      return done()
-    end
-
-    for i, offset in ipairs(offsets) do
-      fetch(track, filters, offset, function(models)
-        pages[i + 1] = models
-        pending = pending - 1
-
-        if pending == 0 then
-          done()
+      if #first > 0 then
+        for offset = #first, total - 1, #first do
+          offsets[#offsets + 1] = offset
         end
-      end, fail)
-    end
-  end, fail)
+      end
+
+      -- counted before anything is sent, so an answer that comes at once cannot finish early
+      local pending = #offsets
+
+      local function done()
+        local all = {}
+
+        for _, models in ipairs(pages) do
+          vim.list_extend(all, models)
+        end
+
+        finish(all)
+      end
+
+      if pending == 0 then
+        return done()
+      end
+
+      for i, offset in ipairs(offsets) do
+        fetch(track, filters, offset, function(models)
+          pages[i + 1] = models
+          pending = pending - 1
+
+          if pending == 0 then
+            done()
+          end
+        end, fail)
+      end
+    end, fail)
+  end
+
+  local found, waiting = {}, #tracks
+
+  for i, track in ipairs(tracks) do
+    fetch_track(track, function(models)
+      found[i] = models
+      waiting = waiting - 1
+
+      if waiting == 0 then
+        cb(found)
+      end
+    end)
+  end
 end
 
---- Skills and subdomains are whatever the track's problems carry.
-local function choices_of(models)
-  local seen = { skills = {}, subdomains = {} }
+--- Skills are whatever the tracks' problems carry.
+local function choices_of(found)
+  local seen = {}
 
-  for _, model in ipairs(models) do
-    if type(model.skill) == "string" and model.skill ~= "" then
-      seen.skills[model.skill] = model.skill
-    end
-
-    if model.track and model.track.slug then
-      seen.subdomains[model.track.name or model.track.slug] = model.track.slug
+  for _, models in ipairs(found) do
+    for _, model in ipairs(models) do
+      if type(model.skill) == "string" and model.skill ~= "" then
+        seen[model.skill] = model.skill
+      end
     end
   end
 
   local choices = {}
 
-  for name, values in pairs(seen) do
-    choices[name] = {}
-
-    for label, value in vim.spairs(values) do
-      table.insert(choices[name], { label, value })
-    end
+  for label, value in vim.spairs(seen) do
+    table.insert(choices, { label, value })
   end
 
-  return choices
+  return { skills = choices }
 end
 
 M.choices = cache.resource({
@@ -219,12 +241,12 @@ M.choices = cache.resource({
   label = "filter choices",
   notify = { title = "HackerRank" },
   ttl = 60 * 60 * 1000,
-  key = function(track)
-    return track
+  key = function(tracks)
+    return table.concat(tracks, ",")
   end,
-  fetch = function(callback, _, track)
-    fetch_all(track, {}, function(models)
-      callback(choices_of(models))
+  fetch = function(callback, _, tracks)
+    fetch_all(tracks, {}, function(found)
+      callback(choices_of(found))
     end, function()
       callback(nil)
     end)
@@ -238,8 +260,16 @@ function M.load(state, cb, on_fail)
   local filters = vim.deepcopy(state.filters)
 
   local function load()
-    fetch_all(state.track, filters, function(models)
-      cb(filters, M.sort(M.items(models, state.track)))
+    local tracks = M.tracks(filters)
+
+    fetch_all(tracks, filters, function(found)
+      local problems = {}
+
+      for i, models in ipairs(found) do
+        vim.list_extend(problems, M.items(models, tracks[i]))
+      end
+
+      cb(filters, M.sort(problems))
     end, on_fail)
   end
 

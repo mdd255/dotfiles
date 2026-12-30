@@ -121,9 +121,40 @@ local function load_items(current)
   return items
 end
 
+local forms = {} -- project root -> its filter form, so the typed values stay with the project
+
+local function filter_form(current)
+  forms[current.root] = forms[current.root]
+    or pickers.field_filters(" Package filters ", {
+      {
+        key = "name",
+        label = "Name",
+        -- the listed project: the form's own buffer says nothing about where it is
+        items = function(callback)
+          callback(vim.tbl_map(function(p)
+            return p.name
+          end, current:dependencies()))
+        end,
+        match = pickers.contains("name"),
+      },
+      {
+        key = "type",
+        label = "Type",
+        kind = "choice",
+        items = { "dependency", "devDependency" },
+        match = function(item, value)
+          return (item.is_dev and "devdependency" or "dependency") == value:lower()
+        end,
+      },
+    })
+
+  return forms[current.root]
+end
+
 local function packages_list(current)
   return pickers.resource_list({
     name = "packages",
+    filter_form = filter_form(current),
     notify = notify_opts,
     source = {
       load = function(_, on_data, on_fail)
@@ -137,8 +168,10 @@ local function packages_list(current)
       end,
       rereads = true, -- from disk
     },
-    title = function(items)
-      return { { string.format(" Packages · %s · %d deps", current.manager, #items), "DiagnosticInfo" } }
+    title = function(items, shown)
+      local count = #shown == #items and tostring(#items) or (#shown .. "/" .. #items)
+
+      return { { string.format(" Packages · %s · %s deps", current.manager, count), "DiagnosticInfo" } }
     end,
     layout = { width = 0.8, preview = true, preview_ratio = 0.5 },
     multi = true,

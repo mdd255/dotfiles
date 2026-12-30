@@ -131,13 +131,24 @@ end
 ---@field rereads? boolean `load` reads afresh each time, so there is nothing to forget
 --- A source with neither has no refresh key.
 
+---@class ResourceFilterForm
+---@field title string
+---@field fields fun(): table[] form fields, holding the current values
+---@field submit fun(data: table): boolean?, string? applies them, or says why not
+---@field values fun(data: any): string[] what the shown list is filtered by
+---@field narrow? fun(filter?: table): table? what the source is asked for
+---@field keep? fun(item: table): boolean whether a loaded item is shown
+---@field reset? fun(): boolean? forget the values, after a load they made fail; true if there were any
+---@field bind? fun(): ResourceFilterForm the form for where Neovim is now, taken when the list is opened
+
 ---@class ResourceListSpec
 ---@field name string plural noun used in messages
 ---@field notify table vim.notify opts
 ---@field source ResourceSource
 ---@field loading? string shown until the source answers, for a source that does not say so itself
 ---@field filters? table[] each has a `name` and is passed to the source
----@field title string|fun(data: any): string|table a string gets the filter name appended
+---@field filter_form? ResourceFilterForm filters typed into a form, behind their own key
+---@field title string|fun(data: any, shown: table[]): string|table a string gets the filter name appended; either gets the form's values
 ---@field layout table custom_layout opts, without the title
 ---@field keys? { [1]: string, desc: string, run: fun(reopen: fun()) }[] each closes the list, then runs
 ---@field items fun(data: any): table[]
@@ -166,6 +177,131 @@ function M.cached(resource)
   }
 end
 
+--- A `match` for a filter field: whether `item[key]` holds the typed value, ignoring case.
+function M.contains(key)
+  return function(item, value)
+    return (item[key] or ""):lower():find(value:lower(), 1, true) ~= nil
+  end
+end
+
+--- A filter form over typed fields, its values kept for the session. A field with `match` hides
+--- the items it says no to; `narrow` puts the values into what the source is asked for instead.
+--- With `scope` the values are kept apart for each answer it gives, and `bind` holds on to one.
+---@param fields { key: string, label: string, items?: string[]|fun(cb: fun(items: string[]?)), kind?: string, strict?: boolean, match?: fun(item: table, value: string): boolean }[]
+---@param narrow? fun(filter: table, values: table<string, string>): table
+---@param scope? fun(): string
+---@return ResourceFilterForm
+function M.field_filters(title, fields, narrow, scope)
+  local stored = {} -- scope -> values
+
+  local function over(scoped)
+    local function current()
+      return stored[scoped()] or {}
+    end
+
+    return {
+      title = title,
+      fields = function()
+        return vim.tbl_map(function(field)
+          return {
+            key = field.key,
+            label = field.label,
+            items = field.items,
+            kind = field.kind or "text",
+            strict = field.strict,
+            value = current()[field.key] or "",
+            hint = "all",
+          }
+        end, fields)
+      end,
+      submit = function(data)
+        local values = {}
+
+        for _, field in ipairs(fields) do
+          local value = vim.trim(data[field.key] or "")
+          values[field.key] = value ~= "" and value or nil
+        end
+
+        stored[scoped()] = values
+
+        return true
+      end,
+      values = function()
+        local values, out = current(), {}
+
+        for _, field in ipairs(fields) do
+          if values[field.key] then
+            out[#out + 1] = field.key .. ":" .. values[field.key]
+          end
+        end
+
+        return out
+      end,
+      narrow = narrow and function(filter)
+        return narrow(vim.deepcopy(filter or {}), current())
+      end,
+      keep = function(item)
+        local values = current()
+
+        return vim.iter(fields):all(function(field)
+          local value = values[field.key]
+
+          return not (value and field.match) or field.match(item, value)
+        end)
+      end,
+      reset = function()
+        local had = next(current()) ~= nil
+        stored[scoped()] = nil
+
+        return had
+      end,
+    }
+  end
+
+  local form = over(scope or function()
+    return ""
+  end)
+
+  if scope then
+    form.bind = function()
+      local key = scope()
+
+      return over(function()
+        return key
+      end)
+    end
+  end
+
+  return form
+end
+
+--- `title` with each value after it.
+local function with_values(title, values)
+  local chunks = type(title) == "string" and { { title, "DiagnosticInfo" } } or vim.deepcopy(title)
+  local last = chunks[#chunks]
+  last[1] = table.concat(vim.list_extend({ last[1] }, values), " · ")
+
+  return chunks
+end
+
+local function open_filters(spec, filters, reopen)
+  require("config.utils.form").form({
+    title = filters.title,
+    submit_label = "apply",
+    fields = filters.fields(),
+    on_cancel = reopen,
+    on_submit = function(data)
+      local ok, err = filters.submit(data)
+
+      if not ok then
+        vim.notify(err, vim.log.levels.ERROR, spec.notify)
+      end
+
+      reopen()
+    end,
+  })
+end
+
 -- snacks keeps the first title it drew as a template, which has to go for a new one to show
 local function retitle(picker, title)
   local win = picker.layout.root
@@ -180,22 +316,28 @@ function M.resource_list(spec)
   local loading_id = "resource_list_" .. spec.name
 
   --- Show the list over `source`: filtering and reopening stay on it, so in the repo it was bound to.
-  local function show(source)
+  local function show(source, filter_form)
     local function again()
-      show(source)
+      show(source, filter_form)
     end
 
     local filter = spec.filters and spec.filters[filter_idx]
 
-    local function title_of(data)
-      if type(spec.title) == "function" then
-        return spec.title(data)
+    local function title_of(data, shown)
+      local title = type(spec.title) == "function" and spec.title(data, shown) or spec.title
+      local values = filter_form and filter_form.values(data) or {}
+
+      if type(spec.title) == "string" then
+        values = vim.list_extend({ filter and filter.name }, values)
+      elseif #values == 0 then
+        return title
       end
 
-      return { { filter and (spec.title .. " · " .. filter.name) or spec.title, "DiagnosticInfo" } }
+      return with_values(title, values)
     end
 
-    local function load(on_data)
+    ---@param opening? boolean there is no list yet, so a failure here would leave none
+    local function load(on_data, opening)
       local function answered()
         if spec.loading then
           require("snacks").notifier.hide(loading_id)
@@ -207,17 +349,50 @@ function M.resource_list(spec)
         vim.notify(spec.loading, vim.log.levels.INFO, opts)
       end
 
-      source.load(filter, function(data)
+      local form = filter_form or {}
+      local asked = filter
+
+      if form.narrow then
+        asked = form.narrow(filter)
+      end
+
+      source.load(asked, function(data)
         answered()
         on_data(data)
-      end, answered)
+      end, function()
+        answered()
+
+        -- or a value the source refuses would keep the list, and with it the form, from opening
+        if opening and form.narrow and form.reset and form.reset() then
+          vim.notify("Cleared the filters of " .. spec.name, vim.log.levels.WARN, spec.notify)
+        end
+      end)
+    end
+
+    local function visible(data)
+      local keep = filter_form and filter_form.keep
+      local items = spec.items(data)
+
+      return keep and vim.tbl_filter(keep, items) or items
     end
 
     load(function(data)
-      local items = spec.items(data)
+      local items = visible(data)
       local actions, input_keys, list_keys = {}, {}, {}
 
-      for i, key in ipairs(spec.keys or {}) do
+      local own_keys = vim.list_slice(spec.keys or {})
+
+      if filter_form then
+        table.insert(own_keys, {
+          "<C-f>",
+          desc = "Filters",
+          run = function(reopen)
+            open_filters(spec, filter_form, reopen)
+          end,
+        })
+      end
+
+      for i, key in ipairs(own_keys) do
         local name = "key_" .. i
 
         input_keys[key[1]] = { name, mode = { "i", "n" }, desc = key.desc }
@@ -243,8 +418,8 @@ function M.resource_list(spec)
               return
             end
 
-            items = spec.items(new_data)
-            retitle(picker, title_of(new_data))
+            items = visible(new_data)
+            retitle(picker, title_of(new_data, items))
             picker:refresh()
           end)
         end
@@ -271,7 +446,7 @@ function M.resource_list(spec)
         preview = spec.layout.preview and "preview" or nil,
         -- the filter and refresh keys live in the picker, so it has to stay open with nothing in it
         show_empty = true,
-        layout = layout.custom_layout(vim.tbl_extend("error", { title = title_of(data) }, spec.layout)),
+        layout = layout.custom_layout(vim.tbl_extend("error", { title = title_of(data, items) }, spec.layout)),
         actions = actions,
         win = { input = { keys = input_keys }, list = { keys = list_keys } },
         confirm = function(picker, item)
@@ -280,11 +455,13 @@ function M.resource_list(spec)
       }
 
       require("snacks").picker.pick(spec.multi and multi_select(pick, choose) or pick)
-    end)
+    end, true)
   end
 
   return function()
-    show(spec.source.bind and spec.source.bind() or spec.source)
+    local form = spec.filter_form
+
+    show(spec.source.bind and spec.source.bind() or spec.source, form and form.bind and form.bind() or form)
   end
 end
 

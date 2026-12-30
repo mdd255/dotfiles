@@ -209,9 +209,12 @@ function M.run(on_created)
   -- the PR goes into the repo the form was opened in, wherever Neovim is by then
   local repo = repository.open()
 
-  gather_defaults(repo, function(defaults)
-    prompt_pr_form(repo, defaults, function(data)
-      submit(repo, data, on_created)
+  -- switch now, so its notice comes before the form and not while the PR is being created
+  repo.use_account(function()
+    gather_defaults(repo, function(defaults)
+      prompt_pr_form(repo, defaults, function(data)
+        submit(repo, data, on_created)
+      end)
     end)
   end)
 end

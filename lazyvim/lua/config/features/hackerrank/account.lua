@@ -1,13 +1,20 @@
 -- A read-only summary of the account.
 local api = require("config.features.hackerrank.api")
 local hackerrank = require("config.features.hackerrank")
+local result = require("config.features.hackerrank.result")
 
 local M = {}
 
-local function section(lines, title, rows)
+local LOADING_ID = "hackerrank_account"
+
+local function loaded()
+  require("snacks").notifier.hide(LOADING_ID)
+end
+
+local function section(lines, title, headers, rows)
   if #rows > 0 then
     vim.list_extend(lines, { "", "## " .. title, "" })
-    vim.list_extend(lines, rows)
+    vim.list_extend(lines, result.grid(headers, rows))
   end
 end
 
@@ -20,15 +27,14 @@ function M.lines(data)
   section(
     lines,
     "Badges",
+    { "badge", "stars", "solved", "rank" },
     vim.tbl_map(function(badge)
-      return ("- %s  %s/%s ★  solved %s/%s  rank %s"):format(
+      return {
         badge.badge_name,
-        badge.stars,
-        badge.total_stars,
-        badge.solved,
-        badge.total_challenges,
-        badge.hacker_rank
-      )
+        ("%s/%s ★"):format(badge.stars, badge.total_stars),
+        ("%s/%s"):format(badge.solved, badge.total_challenges),
+        badge.hacker_rank,
+      }
     end, data.badges and data.badges.models or {})
   )
 
@@ -38,30 +44,32 @@ function M.lines(data)
     local practice = track.practice or {}
 
     if (practice.score or 0) > 0 then
-      scores[#scores + 1] = ("- %s  score %.0f  rank %s"):format(track.name, practice.score, practice.rank)
+      scores[#scores + 1] = { track.name, ("%.0f"):format(practice.score), practice.rank }
     end
   end
 
-  section(lines, "Scores", scores)
+  section(lines, "Scores", { "track", "score", "rank" }, scores)
 
   section(
     lines,
     "Recently solved",
+    { "challenge", "solved on" },
     vim.tbl_map(function(challenge)
-      return ("- %s  %s"):format(challenge.name, (challenge.created_at or ""):sub(1, 10))
+      return { challenge.name, (challenge.created_at or ""):sub(1, 10) }
     end, data.recent and data.recent.models or {})
   )
 
   section(
     lines,
     "Recent submissions",
+    { "challenge", "language", "status", "when" },
     vim.tbl_map(function(submission)
-      return ("- %s  %s  %s  %s ago"):format(
+      return {
         submission.challenge and submission.challenge.name or "?",
         submission.language,
         submission.status,
-        submission.time_ago
-      )
+        ("%s ago"):format(submission.time_ago),
+      }
     end, data.submissions and data.submissions.models or {})
   )
 
@@ -75,13 +83,22 @@ local function show(lines)
   vim.bo[buf].filetype = "markdown"
   vim.bo[buf].modifiable = false
   vim.bo[buf].bufhidden = "wipe"
-  vim.api.nvim_open_win(buf, true, { split = "right", win = -1 })
+  result.frame(buf)
+
+  local win = vim.api.nvim_open_win(buf, true, { split = "right", win = -1 })
+
+  -- wrapped or concealed text would break a table
+  vim.wo[win][0].wrap = false
+  vim.wo[win][0].conceallevel = 0
   vim.keymap.set("n", "q", "<cmd>close<cr>", { buffer = buf })
 end
 
 function M.open()
+  vim.notify("Loading account...", vim.log.levels.INFO, { title = "HackerRank", id = LOADING_ID, timeout = false })
+
   api.me(function(me, me_err)
     if not me then
+      loaded()
       return hackerrank.report(me_err)
     end
 
@@ -106,6 +123,8 @@ function M.open()
         end
 
         if pending == 0 then
+          loaded()
+
           if #failed > 0 then
             hackerrank.notify("Could not load: " .. table.concat(failed, ", "), vim.log.levels.WARN)
           end

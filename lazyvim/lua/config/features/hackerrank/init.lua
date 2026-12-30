@@ -4,7 +4,6 @@ local M = {}
 M.config = {
   root = vim.fn.expand("~/hackerrank"),
   lang = "typescript",
-  tracks = { "algorithms", "data-structures", "mathematics", "sql" },
 }
 
 function M.setup(opts)

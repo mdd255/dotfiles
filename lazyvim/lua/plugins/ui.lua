@@ -53,6 +53,12 @@ return {
           replace = true,
           merge = true,
         },
+        -- merging drops a message's own `id` and `timeout`, which one shown until hidden needs
+        notify_keyed = {
+          view = "notify",
+          replace = false,
+          merge = false,
+        },
       },
       presets = {
         bottom_search = false,
@@ -61,6 +67,15 @@ return {
         lsp_doc_border = true,
       },
       routes = {
+        {
+          filter = {
+            event = "notify",
+            cond = function(message)
+              return message.opts.id ~= nil
+            end,
+          },
+          view = "notify_keyed",
+        },
         {
           filter = {
             event = "notify",

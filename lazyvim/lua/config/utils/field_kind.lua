@@ -4,7 +4,7 @@ local M = {}
 
 --- The typed text as the field's value.
 function M.clean(kind, value)
-  -- "text" is anything, spaces included; the other kinds are names
+  -- "text" is anything, spaces included; the other kinds are names, which may hold spaces of their own
   if kind == "text" then
     return value
   end
@@ -12,7 +12,7 @@ function M.clean(kind, value)
   value = vim.trim(value)
 
   if kind == "list" then
-    value = value:gsub("%s+", ""):gsub(",+", ","):gsub("^,", ""):gsub(",$", "")
+    value = value:gsub("%s*,%s*", ","):gsub(",+", ","):gsub("^,", ""):gsub(",$", "")
   end
 
   return value
@@ -31,6 +31,22 @@ function M.items(list)
   end
 
   return out
+end
+
+--- A list's value with each entry once, ignoring case: the first spelling stays.
+function M.unique(value)
+  local seen, out = {}, {}
+
+  for _, entry in ipairs(vim.split(value, ",", { trimempty = true })) do
+    local key = entry:lower()
+
+    if not seen[key] then
+      seen[key] = true
+      out[#out + 1] = entry
+    end
+  end
+
+  return table.concat(out, ",")
 end
 
 --- The item that `value` names: as written, else ignoring case. Nil if none does.

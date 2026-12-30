@@ -1,6 +1,7 @@
 -- Takes the solution from a buffer, hands it to submission.lua and shows the verdict below.
 local chrome = require("config.utils.chrome")
 local hackerrank = require("config.features.hackerrank")
+local result = require("config.features.hackerrank.result")
 local solution = require("config.features.hackerrank.solution")
 local submission = require("config.features.hackerrank.submission")
 
@@ -8,7 +9,7 @@ local M = {}
 
 local output
 
-local function show(lines)
+local function show(lines, verdict)
   if not (output and vim.api.nvim_buf_is_valid(output)) then
     output = vim.api.nvim_create_buf(false, true)
     vim.bo[output].bufhidden = "hide"
@@ -18,6 +19,11 @@ local function show(lines)
   vim.bo[output].modifiable = true
   vim.api.nvim_buf_set_lines(output, 0, -1, false, lines)
   vim.bo[output].modifiable = false
+
+  -- a progress or failure note has nothing to colour
+  if verdict then
+    result.highlight(output)
+  end
 
   if vim.fn.bufwinid(output) == -1 then
     local win = vim.api.nvim_open_win(output, false, { split = "below", win = -1, height = 15 })
@@ -56,7 +62,7 @@ function M.send(kind, buf)
       hackerrank.report(err)
       show({ request.slug .. ": no result" })
     else
-      show(lines)
+      show(lines, true)
     end
   end)
 end

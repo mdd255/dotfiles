@@ -19,6 +19,24 @@ function M.cached(resource, to_items, variant, root)
   end
 end
 
+--- The distinct values of `field` among a resource's records, sorted.
+---@param resource CacheResource
+function M.distinct(resource, field, variant)
+  return M.cached(resource, function(records)
+    local seen = {}
+
+    for _, record in ipairs(records) do
+      seen[record[field] or ""] = true
+    end
+
+    seen[""] = nil
+    local out = vim.tbl_keys(seen)
+    table.sort(out)
+
+    return out
+  end, variant)
+end
+
 --- `data` holds the form's values. `on_items(items, failed)` is called at once when the items are
 --- known, else when they arrive, with what the newest question answered. A later ask by the same
 --- `who` replaces its earlier one; others keep waiting. `failed`: the source answered nil, so

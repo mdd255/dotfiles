@@ -1,5 +1,6 @@
 local item_actions = require("config.utils.item_actions")
 local pickers = require("config.utils.picker")
+local item_source = require("config.utils.item_source")
 local input = require("config.utils.input")
 local HL = input.HL
 local change = require("config.features.docker.change")
@@ -121,11 +122,27 @@ local CONTAINER_ACTIONS = {
   },
 }
 
+local filter_form = pickers.field_filters(" Container filters ", {
+  {
+    key = "name",
+    label = "Name",
+    items = item_source.distinct(containers, "Names", { args = { "-a" } }),
+    match = pickers.contains("Names"),
+  },
+  {
+    key = "image",
+    label = "Image",
+    items = item_source.distinct(containers, "Image", { args = { "-a" } }),
+    match = pickers.contains("Image"),
+  },
+})
+
 M.docker_containers = pickers.resource_list({
   name = "containers",
   notify = notify_opts,
   source = pickers.cached(containers),
   filters = CONTAINER_FILTERS,
+  filter_form = filter_form,
   title = "  Containers",
   layout = { width = 0.8, preview = true, preview_ratio = 0.5 },
   multi = true,

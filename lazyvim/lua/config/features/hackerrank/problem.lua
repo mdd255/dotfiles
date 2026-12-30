@@ -60,6 +60,8 @@ local function show_statement(model, in_current_window)
 
   table.insert(lines, 2, "https://www.hackerrank.com/challenges/" .. model.slug)
   table.insert(lines, 2, "")
+  -- names must be unique, so the number goes in the path and the tail stays readable
+  vim.api.nvim_buf_set_name(buf, ("hackerrank://%d/HackerRank"):format(buf))
   vim.api.nvim_buf_set_lines(buf, 0, -1, false, lines)
   vim.bo[buf].filetype = "markdown"
   vim.bo[buf].modifiable = false

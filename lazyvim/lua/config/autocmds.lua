@@ -90,3 +90,9 @@ vim.api.nvim_create_autocmd("BufReadCmd", {
 
 -- background lazy + mason update, at most once a day
 require("config.features.updater").schedule_daily()
+
+-- lazy.nvim cannot re-run its specs, so a fresh server is what picks up every change. The
+-- session comes back, and unsaved buffers stop it; `!` skips the session.
+vim.api.nvim_create_user_command("ReloadConfig", function(cmd)
+  vim.cmd.restart({ bang = cmd.bang })
+end, { bang = true, desc = "Restart Nvim to reload the config" })

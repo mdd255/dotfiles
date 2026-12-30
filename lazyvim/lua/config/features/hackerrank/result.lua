@@ -62,14 +62,15 @@ local function cell(value)
   return vim.split(text, "\n", { plain = true })
 end
 
---- `rows` are lists of cells, each a list of lines.
-local function grid(headers, rows)
+--- `rows` are lists of cells, each a value or a list of lines.
+function M.grid(headers, rows)
   local widths, tall = {}, false
 
   for column, header in ipairs(headers) do
     widths[column] = vim.fn.strdisplaywidth(header)
 
     for _, row in ipairs(rows) do
+      row[column] = type(row[column]) == "table" and row[column] or cell(row[column])
       tall = tall or #row[column] > 1
 
       for _, line in ipairs(row[column]) do
@@ -83,24 +84,26 @@ local function grid(headers, rows)
 
     for column, width in ipairs(widths) do
       local text = cells[column] or ""
-      out[column] = " " .. text .. string.rep(" ", width - vim.fn.strdisplaywidth(text)) .. " |"
+      out[column] = " " .. text .. string.rep(" ", width - vim.fn.strdisplaywidth(text)) .. " "
     end
 
-    return table.concat(out)
+    return "│" .. table.concat(out, "│") .. "│"
   end
 
-  local rule = table.concat(
-    vim.tbl_map(function(width)
-      return string.rep("-", width + 2)
-    end, widths),
-    "+"
-  ) .. "|"
-  local lines = { line(headers), rule }
+  local function rule(left, cross, right)
+    local out = vim.tbl_map(function(width)
+      return string.rep("─", width + 2)
+    end, widths)
+
+    return left .. table.concat(out, cross) .. right
+  end
+
+  local lines = { rule("┌", "┬", "┐"), line(headers), rule("├", "┼", "┤") }
 
   for index, row in ipairs(rows) do
     -- without rules, cases of several lines run into each other
     if tall and index > 1 then
-      lines[#lines + 1] = rule
+      lines[#lines + 1] = rule("├", "┼", "┤")
     end
 
     local height = 1
@@ -115,6 +118,8 @@ local function grid(headers, rows)
       end, row))
     end
   end
+
+  lines[#lines + 1] = rule("└", "┴", "┘")
 
   return lines
 end
@@ -153,7 +158,7 @@ function M.lines(parsed)
   end
 
   lines[#lines + 1] = ""
-  vim.list_extend(lines, grid(headers, rows))
+  vim.list_extend(lines, M.grid(headers, rows))
 
   -- what a cell has no room for: why a case failed, beyond a wrong answer
   for i, case in ipairs(parsed.cases) do
@@ -171,6 +176,80 @@ function M.lines(parsed)
   end
 
   return lines
+end
+
+local NS = vim.api.nvim_create_namespace("hackerrank_result")
+local GOOD = { Accepted = true, Passed = true }
+local BORDERS = { "┌", "┬", "┐", "├", "┼", "┤", "└", "┴", "┘", "─", "│" }
+
+local function mark(buf, row, from, to, group, priority)
+  vim.api.nvim_buf_set_extmark(buf, NS, row - 1, from - 1, { end_col = to, hl_group = group, priority = priority })
+end
+
+local function framed(line)
+  return vim.iter({ "│", "├", "┌", "└" }):any(function(start)
+    return vim.startswith(line, start)
+  end)
+end
+
+--- Dims the borders of every table in a buffer and titles its headers.
+function M.frame(buf)
+  local lines = vim.api.nvim_buf_get_lines(buf, 0, -1, false)
+
+  vim.api.nvim_buf_clear_namespace(buf, NS, 0, -1)
+
+  for row, line in ipairs(lines) do
+    if framed(line) then
+      for _, border in ipairs(BORDERS) do
+        local from, to = line:find(border, 1, true)
+
+        while from do
+          mark(buf, row, from, to, "Comment")
+          from, to = line:find(border, to + 1, true)
+        end
+      end
+
+      -- the header sits under the top border
+      if row > 1 and vim.startswith(lines[row - 1], "┌") then
+        for from, to in line:gmatch("()[%a][%a ]*%a()") do
+          mark(buf, row, from, to - 1, "Title")
+        end
+      end
+    end
+  end
+end
+
+--- Colours a buffer holding what `M.lines` returned.
+function M.highlight(buf)
+  local lines = vim.api.nvim_buf_get_lines(buf, 0, -1, false)
+
+  M.frame(buf)
+  mark(buf, 1, 1, #lines[1], GOOD[lines[1]] and "DiagnosticOk" or "DiagnosticError")
+
+  -- the verdict of the case being drawn, which may take several lines
+  local verdict
+
+  for row, line in ipairs(lines) do
+    if framed(line) then
+      -- only the status column: a case may print these marks itself
+      for icon, group in pairs({ ["✔"] = "DiagnosticOk", ["✘"] = "DiagnosticError" }) do
+        if vim.startswith(line, "│ " .. icon) then
+          local from = #"│ " + 1
+          mark(buf, row, from, from + #icon - 1, group)
+          verdict = group
+        end
+      end
+
+      if not vim.startswith(line, "│") then
+        verdict = nil
+      elseif verdict then
+        -- everything right of the status column, under the borders' own colour
+        mark(buf, row, line:find("│", #"│" + 1, true), #line, verdict, 100)
+      end
+    elseif line:match("^#%d+ ") or line == "Compiler:" then
+      mark(buf, row, 1, #line, "DiagnosticWarn")
+    end
+  end
 end
 
 return M

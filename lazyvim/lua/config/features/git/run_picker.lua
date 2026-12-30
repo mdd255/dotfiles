@@ -142,11 +142,22 @@ local run_menu = record_actions.menu("runs", {
   },
 })
 
+local filter_items = require("config.features.git.filter_items")
+
+local filter_form = pickers.field_filters(" Run filters ", {
+  { key = "branch", label = "Branch", items = filter_items.branches, kind = "choice" },
+  { key = "workflow", label = "Workflow", items = filter_items.workflows, kind = "choice" },
+  { key = "user", label = "User", items = filter_items.users, kind = "text" },
+}, function(filter, values)
+  return vim.tbl_extend("force", filter, values)
+end, require("config.cache").root)
+
 local open_actions_picker = pickers.resource_list({
   name = "runs",
   notify = notify_opts,
   source = pickers.cached(run_data),
   filters = RUN_FILTERS,
+  filter_form = filter_form,
   title = "  Actions",
   layout = { fullscreen = true, preview = true, preview_ratio = 0.4 },
   items = run_data.items,

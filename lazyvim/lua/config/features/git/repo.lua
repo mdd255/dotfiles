@@ -102,6 +102,13 @@ function M.at(root, dir)
     vim.cmd("DiffviewOpen -C" .. vim.fn.fnameescape(root) .. " " .. range)
   end
 
+  --- Switch to the repo account, then run `callback`. It runs anyway, after a warning, when that
+  --- account cannot be used.
+  ---@param callback fun()
+  function R.use_account(callback)
+    account.for_read(root, callback)
+  end
+
   --- Run `action`, which changes GitHub, under the repo account. It is refused under another one.
   ---@param action fun()
   ---@param on_refused? fun()

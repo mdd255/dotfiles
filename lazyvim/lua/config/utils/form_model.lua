@@ -270,6 +270,50 @@ function M.new(opts, view)
     return col == 0
   end
 
+  --- Backspace at the end of an enum value takes all of it. The edit to make, or nil where one
+  --- character should go as usual; the caller applies it once the text may change again.
+  ---@return fun()?
+  function F.erase()
+    local row, col = view.cursor()
+    local f = fields[row]
+
+    if not f or not f.items or f.kind == "text" then
+      return
+    end
+
+    local line = line_at(row)
+    local before, after = line:sub(1, col), line:sub(col + 1)
+
+    if after ~= "" and not (f.kind == "list" and after:match("^,")) then
+      return
+    end
+
+    -- a list's separator goes with the value before it
+    local value = f.kind == "list" and before:gsub(",%s*$", "") or before
+    local start = field_kind.segment(f.kind, value)
+    local items
+
+    ask_items(f, type(f.items) == "function" and F.data() or {}, function(list)
+      items = list
+    end, "erase")
+
+    if not items or not field_kind.named(items, vim.trim(value:sub(start))) then
+      return
+    end
+
+    local head = value:sub(1, start - 1)
+
+    -- nor is one left doubled, or at the front
+    if after:match("^,") and (head == "" or head:match(",%s*$")) then
+      after = after:gsub("^,%s*", "")
+    end
+
+    return function()
+      menu.close()
+      put(row, head .. after, start - 1)
+    end
+  end
+
   -- the divider and every row above it must stay
   local function fixed_row()
     local row = view.cursor()
@@ -312,7 +356,7 @@ function M.new(opts, view)
   --- are still loading (the submit is then repeated) or when one is not an item.
   local function choices_hold(data)
     for i, f in ipairs(fields) do
-      if field_kind.strict(f.kind) and f.items and data[f.key] ~= "" then
+      if (field_kind.strict(f.kind) or f.strict) and f.items and data[f.key] ~= "" then
         local items, failed, later
 
         ask_items(f, data, function(list, load_failed)
@@ -330,16 +374,20 @@ function M.new(opts, view)
 
         -- items that could not be loaded leave nothing to check against
         if not failed then
-          local word = field_kind.named(items, data[f.key])
+          local words = f.kind == "list" and vim.split(data[f.key], ",") or { data[f.key] }
 
-          if not word then
-            local msg = f.label .. ": no such choice: " .. data[f.key]
-            vim.notify(msg, vim.log.levels.WARN, { title = opts.notify_title })
-            F.goto_row(i)
-            return false
+          for n, typed in ipairs(words) do
+            words[n] = field_kind.named(items, typed)
+
+            if not words[n] then
+              local msg = f.label .. ": no such choice: " .. typed
+              vim.notify(msg, vim.log.levels.WARN, { title = opts.notify_title })
+              F.goto_row(i)
+              return false
+            end
           end
 
-          data[f.key] = word
+          data[f.key] = table.concat(words, ",")
         end
       end
     end
@@ -360,6 +408,12 @@ function M.new(opts, view)
 
     if not choices_hold(data) then
       return
+    end
+
+    for _, f in ipairs(fields) do
+      if f.kind == "list" then
+        data[f.key] = field_kind.unique(data[f.key])
+      end
     end
 
     menu.close()

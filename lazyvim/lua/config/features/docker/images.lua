@@ -1,5 +1,6 @@
 local item_actions = require("config.utils.item_actions")
 local pickers = require("config.utils.picker")
+local item_source = require("config.utils.item_source")
 local input = require("config.utils.input")
 local forms = require("config.utils.form")
 local HL = input.HL
@@ -110,10 +111,26 @@ local IMAGE_ACTIONS = {
   },
 }
 
+local filter_form = pickers.field_filters(" Image filters ", {
+  {
+    key = "repository",
+    label = "Repository",
+    items = item_source.distinct(images, "Repository"),
+    match = pickers.contains("Repository"),
+  },
+  {
+    key = "tag",
+    label = "Tag",
+    items = item_source.distinct(images, "Tag"),
+    match = pickers.contains("Tag"),
+  },
+})
+
 M.docker_images = pickers.resource_list({
   name = "images",
   notify = notify_opts,
   source = pickers.cached(images),
+  filter_form = filter_form,
   title = "   Images",
   layout = { width = 0.8, preview = true },
   multi = true,

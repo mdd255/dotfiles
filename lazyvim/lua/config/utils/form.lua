@@ -23,7 +23,8 @@ end
 --     depends = { "key" },  -- fields whose values `items` reads from `data`
 --     kind = "choice",      -- what the value is (default "choice"):
 --       "choice": one of the items, the first match is preselected
---       "list":   comma separated items, whitespace stripped, completes the last segment
+--       "list":   comma separated items, trimmed, each submitted once; completes the last segment
+--     strict,               -- a "list" whose every entry must be one of the items, as a "choice" is
 --       "text":   any text, kept as typed; an item replaces it only once chosen with <Tab>
 --   } },
 --   body = { hint = "placeholder" } | nil,
@@ -33,7 +34,7 @@ end
 --   on_cancel = function() end,      -- optional: closed without submitting
 -- }
 -- Keys: <C-n>/<C-e> next/prev field, <Tab>/<S-Tab> walk completion menu, <CR> accept / next / submit,
--- <C-CR> submit, q (normal) cancel.
+-- <C-CR> submit, q or <Esc> (normal; not with a body, to keep what was written) cancel.
 function M.form(opts)
   if opts.on_cancel then
     local given, submitted = opts, false
@@ -133,7 +134,31 @@ function M.form(opts)
   vim.wo[win].linebreak = true
   vim.wo[win].cursorline = false
   vim.wo[win].statuscolumn = "%!v:lua.require'config.utils.form'._form_statuscol()"
-  vim.wo[win].winhighlight = "FloatBorder:DiagnosticInfo"
+  vim.wo[win].winhighlight = "FloatBorder:DiagnosticInfo,NonText:DiagnosticInfo"
+
+  -- a wrapped value goes on in the value column, behind the divider
+  local continuation = string.rep(" ", join_col) .. "│ "
+
+  -- as tall as the fields are once wrapped; a body has its own height and scrolls
+  local function fit()
+    local wanted = math.min(vim.api.nvim_win_text_height(win, {}).all + 1, math.max(ui.height - 4, 1))
+
+    if wanted == vim.api.nvim_win_get_height(win) then
+      return
+    end
+
+    vim.api.nvim_win_set_config(win, {
+      relative = "editor",
+      height = wanted,
+      row = math.max(math.floor((ui.height - wanted) / 2), 0),
+      col = math.floor((ui.width - width) / 2),
+    })
+
+    -- typing past the old height has scrolled the first field away
+    vim.api.nvim_win_call(win, function()
+      vim.fn.winrestview({ topline = 1 })
+    end)
+  end
 
   local function render()
     if not vim.api.nvim_buf_is_valid(buf) then
@@ -189,6 +214,22 @@ function M.form(opts)
           virt_text_pos = "eol",
         })
       end
+    end
+
+    if not vim.api.nvim_win_is_valid(win) then
+      return
+    end
+
+    -- `showbreak` is for the whole window, so it gives way to a body line that wraps
+    local body = has_body and vim.api.nvim_buf_get_lines(buf, body_row - 1, -1, false) or {}
+    local wraps = vim.iter(body):any(function(line)
+      return vim.fn.strdisplaywidth(line) > w
+    end)
+
+    vim.wo[win][0].showbreak = wraps and "NONE" or continuation
+
+    if not has_body then
+      fit()
     end
   end
 
@@ -303,9 +344,17 @@ function M.form(opts)
   end
 
   -- never let <BS>/<Del>/dd join or remove field rows
-  local function guarded(key, forward)
+  local function guarded(key, forward, whole)
     vim.keymap.set("i", key, function()
       if model.locked(forward) then
+        return ""
+      end
+
+      local erase = whole and model.erase()
+
+      if erase then
+        -- the text is locked while an expr mapping runs
+        vim.schedule(erase)
         return ""
       end
 
@@ -313,8 +362,8 @@ function M.form(opts)
     end, vim.tbl_extend("force", map_opts, { expr = true, replace_keycodes = false }))
   end
 
-  guarded("<BS>")
-  guarded("<C-h>")
+  guarded("<BS>", false, true)
+  guarded("<C-h>", false, true)
   guarded("<C-w>")
   guarded("<C-u>")
   guarded("<Del>", true)
@@ -326,10 +375,17 @@ function M.form(opts)
   end)
 
   map({ "n", "i" }, "<C-CR>", model.submit)
-  map("n", "q", function()
+  local function cancel()
     model.leave()
     view.close()
-  end)
+  end
+
+  map("n", "q", cancel)
+
+  -- a second <Esc> out of habit must not throw a written body away
+  if not has_body then
+    map("n", "<Esc>", cancel)
+  end
 
   local function cycle(step)
     return function()

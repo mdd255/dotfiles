@@ -234,11 +234,54 @@ local function show_pr_actions(pr_item)
   end)
 end
 
+local filter_items = require("config.features.git.filter_items")
+
+-- `gh pr list` takes these as search words, on top of the ones the picked preset has
+local filter_form = pickers.field_filters(" PR filters ", {
+  { key = "search", label = "Search" },
+  { key = "author", label = "Author", items = filter_items.authors, kind = "list" },
+  { key = "label", label = "Label", items = filter_items.labels, kind = "list", strict = true },
+  { key = "base", label = "Base", items = filter_items.branches, kind = "choice" },
+}, function(filter, values)
+  local words = {}
+
+  local preset = filter.search or ""
+
+  -- GitHub would add the typed authors to the preset's own, not narrow it
+  if values.author then
+    preset = vim.trim((preset:gsub("author:%S+", "")))
+  end
+
+  for _, word in ipairs({ preset, values.search or "" }) do
+    if word ~= "" then
+      words[#words + 1] = word
+    end
+  end
+
+  -- GitHub reads repeated authors, and labels joined by commas, as "any of these"
+  for _, author in ipairs(vim.split(values.author or "", ",", { trimempty = true })) do
+    words[#words + 1] = ('author:"%s"'):format(author)
+  end
+
+  if values.label then
+    words[#words + 1] = 'label:"' .. values.label:gsub(",", '","') .. '"'
+  end
+
+  if values.base then
+    words[#words + 1] = ('base:"%s"'):format(values.base)
+  end
+
+  filter.search = table.concat(words, " ")
+
+  return filter
+end, require("config.cache").root)
+
 local open_gh_pr = pickers.resource_list({
   name = "PRs",
   notify = notify_opts,
   source = pickers.cached(pr_data),
   filters = PR_FILTERS,
+  filter_form = filter_form,
   title = "  PRs",
   layout = { fullscreen = true, preview = true, preview_ratio = 0.5 },
   items = pr_data.items,
