@@ -2,16 +2,16 @@
 local M = {}
 
 local function tag_of(img)
-  return (img.Tag and img.Tag ~= "<none>") and img.Tag or "latest"
+  return img.Tag or "latest"
 end
 
 local function named(img)
   return img.Repository and img.Repository ~= "<none>"
 end
 
---- What `docker` commands take: repository and tag, else the id.
+--- What `docker` commands take: repository and tag, else the id (`repo:latest` would be another image).
 function M.ref(img)
-  return named(img) and (img.Repository .. ":" .. tag_of(img)) or img.ID
+  return (named(img) and img.Tag ~= "<none>") and (img.Repository .. ":" .. tag_of(img)) or img.ID
 end
 
 --- The short name: the reference without its registry and owner.

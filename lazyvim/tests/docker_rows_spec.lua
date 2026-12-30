@@ -33,7 +33,8 @@ H.test("an image row fills in what is missing, and leaves the record alone", fun
 end)
 
 H.test("an image is named by repository and tag, or by id when it has none", function()
-  H.eq("me/app:latest", image.ref({ ID = "i1", Repository = "me/app", Tag = "<none>" }))
+  -- "repo:latest" would be another image, or none
+  H.eq("i1", image.ref({ ID = "i1", Repository = "me/app", Tag = "<none>" }))
   H.eq("i1", image.ref({ ID = "i1", Repository = "<none>" }))
   local item = image.item({ ID = "i1", Repository = "me/app", Tag = "v1", CreatedSince = "1h", CreatedAt = "t" })
   H.eq("app:v1", vim.trim(image.format(item)[1][1]))
