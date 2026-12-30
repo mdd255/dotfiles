@@ -81,14 +81,14 @@ local function pull(repo)
 end
 
 function M.git_add_all()
-  repository.open().change("local", { "git", "add", "." }, {
+  repository.here().change("local", { "git", "add", "." }, {
     success_label = "All changes staged successfully",
     failed_label = "Failed to stage changes: ",
   })
 end
 
 function M.git_checkout_branch()
-  local repo = repository.open()
+  local repo = repository.here()
 
   repo.branch_picker({
     title = "  Select branch ",
@@ -105,7 +105,7 @@ function M.git_checkout_branch()
 end
 
 function M.git_checkout_new_branch()
-  local repo = repository.open()
+  local repo = repository.here()
 
   local function on_input(branch_name)
     if branch_name and branch_name ~= "" then
@@ -150,7 +150,7 @@ local function delete_branch(repo)
 end
 
 function M.git_delete_branch()
-  delete_branch(repository.open())
+  delete_branch(repository.here())
 end
 
 local function reset_hard(repo, ref)
@@ -215,7 +215,7 @@ local COMMIT_ACTIONS = {
 
 ---@param on_confirm fun(repo: table, hash: string)
 local function choose_commit(title, title_hl, on_confirm)
-  local repo = repository.open()
+  local repo = repository.here()
 
   get_recent_commits(repo, 30, function(commits)
     pickers.menu_picker(commits, function(item)
@@ -233,7 +233,7 @@ function M.git_cherry_pick()
 end
 
 function M.git_cherry_pick_abort()
-  repository.open().change("local", { "git", "cherry-pick", "--abort" }, {
+  repository.here().change("local", { "git", "cherry-pick", "--abort" }, {
     success_label = "Cherry-pick aborted",
     failed_label = "Failed to abort cherry-pick: ",
   })
@@ -249,7 +249,7 @@ function M.get_current_file_history()
 end
 
 function M.git_stash_push()
-  repository.open().change("local", { "git", "stash", "push", "-u" }, {
+  repository.here().change("local", { "git", "stash", "push", "-u" }, {
     success_label = "Stash pushed successful",
     failed_label = "Stash push failed: ",
   })
@@ -264,7 +264,7 @@ function M.git_status()
 end
 
 function M.git_stash_apply()
-  local repo = repository.open()
+  local repo = repository.here()
 
   stash_picker(repo, "Apply stash", function(item)
     repo.change("local", { "git", "stash", "apply", item.ref }, {
@@ -287,7 +287,7 @@ local function stash_drop(repo)
 end
 
 function M.git_stash_drop()
-  stash_drop(repository.open())
+  stash_drop(repository.here())
 end
 
 function M.git_reset_hard()
@@ -295,7 +295,7 @@ function M.git_reset_hard()
 end
 
 function M.git_reset_to_branch()
-  local repo = repository.open()
+  local repo = repository.here()
 
   repo.branch_picker({
     title = " Reset --hard to branch",
@@ -317,14 +317,14 @@ function M.git_reset_soft()
 end
 
 function M.git_restore_staged()
-  repository.open().change("local", { "git", "restore", "--staged", "." }, {
+  repository.here().change("local", { "git", "restore", "--staged", "." }, {
     success_label = "Restored successful",
     failed_label = "Restore failed: ",
   })
 end
 
 function M.git_restore_all()
-  local repo = repository.open()
+  local repo = repository.here()
 
   repo.change("local", { "git", "clean", "-f" }, {
     confirm = " 󰅝 git clean -f + checkout ?",
@@ -340,11 +340,11 @@ function M.git_restore_all()
 end
 
 function M.git_pull()
-  pull(repository.open())
+  pull(repository.here())
 end
 
 function M.git_push(force)
-  local repo = repository.open()
+  local repo = repository.here()
 
   repo.head(function(branch)
     local push_args = { "git", "push" }
@@ -362,7 +362,7 @@ function M.git_push(force)
 end
 
 function M.git_commit(amend)
-  local repo = repository.open()
+  local repo = repository.here()
 
   repo.head(function(branch)
     local function on_input(msg)
@@ -409,7 +409,7 @@ function M.git_commit_amend()
 end
 
 function M.git_diff_branch()
-  local repo = repository.open()
+  local repo = repository.here()
 
   repo.branch_picker({
     title = "  Diff branch ",
@@ -420,7 +420,7 @@ function M.git_diff_branch()
 end
 
 function M.git_fetch()
-  repository.open().change("local", { "git", "fetch", "--prune" }, {
+  repository.here().change("local", { "git", "fetch", "--prune" }, {
     info_label = "Fetching (prune)...",
     success_label = "Fetched and pruned remote-tracking refs",
     failed_label = "Fetch failed: ",
@@ -428,7 +428,7 @@ function M.git_fetch()
 end
 
 function M.git_merge_branch()
-  local repo = repository.open()
+  local repo = repository.here()
 
   repo.branch_picker({
     title = "  Merge branch ",
@@ -464,7 +464,7 @@ function M.git_blame()
 end
 
 function M.git_log()
-  local repo = repository.open()
+  local repo = repository.here()
 
   get_recent_commits(repo, 50, function(commits)
     pickers.menu_picker(commits, function(item)

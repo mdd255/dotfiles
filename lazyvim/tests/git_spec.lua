@@ -5,6 +5,11 @@ local root = "/first"
 local changes, ran, said, log_ok = {}, {}, {}, true
 local picked, typed, edited, opened
 
+-- Neovim sits below the top of its repo
+vim.fn.getcwd = function()
+  return root .. "/sub"
+end
+
 vim.notify = function(msg)
   said[#said + 1] = msg
 end
@@ -84,7 +89,7 @@ H.test("a command with no prompt runs in the repo Neovim is in", function()
   reset()
   git.git_add_all()
   git.git_pull()
-  H.eq({ { "git add .", "/first" }, { "git pull", "/first" } }, changed())
+  H.eq({ { "git add .", "/first/sub" }, { "git pull", "/first/sub" } }, changed())
 end)
 
 H.test("what a picker listed is changed in the repo it was listed from", function()
@@ -100,7 +105,7 @@ H.test("what a picker listed is changed in the repo it was listed from", functio
     case[1]()
     move()
     picked.select(picked.items[1])
-    H.eq({ { case[2], "/first" } }, changed())
+    H.eq({ { case[2], "/first/sub" } }, changed())
   end
 end)
 
@@ -117,7 +122,7 @@ H.test("branches are listed and changed in the flow repo", function()
     move()
     -- checkout takes the ref and the short name, the others one of them
     picked.select("x", "x")
-    H.eq({ { case[2], "/first" } }, changed())
+    H.eq({ { case[2], "/first/sub" } }, changed())
   end
 end)
 
@@ -127,13 +132,13 @@ H.test("what follows a change stays in the flow repo", function()
   move()
   picked.select("x", "x")
   changes[1].after()
-  H.eq({ "git pull", "/first" }, changed()[2])
+  H.eq({ "git pull", "/first/sub" }, changed()[2])
 
   reset()
   git.git_restore_all()
   move()
   changes[1].after()
-  H.eq({ "git checkout .", "/first" }, changed()[2])
+  H.eq({ "git checkout .", "/first/sub" }, changed()[2])
 end)
 
 H.test("a picker reopens on the flow repo", function()
@@ -143,7 +148,7 @@ H.test("a picker reopens on the flow repo", function()
   picked.select(picked.items[1])
   changes[1].after()
   H.flush()
-  H.eq({ "stash", "/first" }, ran[#ran])
+  H.eq({ "stash", "/first/sub" }, ran[#ran])
 
   reset()
   git.git_delete_branch()
@@ -165,7 +170,7 @@ H.test("a commit action acts in the repo the log was read from", function()
     end
   end
 
-  H.eq({ { "git checkout abc123", "/first" } }, changed())
+  H.eq({ { "git checkout abc123", "/first/sub" } }, changed())
 end)
 
 H.test("a typed name or message is used in the repo the prompt was opened in", function()
@@ -173,21 +178,21 @@ H.test("a typed name or message is used in the repo the prompt was opened in", f
   git.git_checkout_new_branch()
   move()
   typed("new")
-  H.eq({ { "git checkout -b new", "/first" } }, changed())
+  H.eq({ { "git checkout -b new", "/first/sub" } }, changed())
 
   reset()
   git.git_commit()
   move()
   typed("msg")
   H.flush()
-  H.eq({ { "git commit -m msg", "/first" } }, changed())
+  H.eq({ { "git commit -m msg", "/first/sub" } }, changed())
 end)
 
 H.test("a push stays in the repo whose branch was read", function()
   reset()
   git.git_push()
   move()
-  H.eq({ { "git push", "/first" } }, changed())
+  H.eq({ { "git push", "/first/sub" } }, changed())
 end)
 
 H.test("amend prefills the whole message", function()

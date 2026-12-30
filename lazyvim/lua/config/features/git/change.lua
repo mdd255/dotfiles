@@ -26,7 +26,8 @@ local M = {
 local function run(_, kind, cmd, words)
   core.check(kind)
 
-  local root = words.cwd or cache.root()
+  -- lists are cached by the top of the repo, and a command may run below it
+  local root = words.cwd and (vim.fs.root(words.cwd, ".git") or words.cwd) or cache.root()
 
   -- git has its own credentials: only what runs through gh depends on the gh account
   if cmd[1] ~= "gh" then
@@ -35,7 +36,7 @@ local function run(_, kind, cmd, words)
   end
 
   local function run_in_repo()
-    core.run(kind, cmd, vim.tbl_extend("force", words, { cwd = root }), root)
+    core.run(kind, cmd, vim.tbl_extend("keep", words, { cwd = root }), root)
   end
 
   -- a local gh command (`gh pr checkout`) only reads from GitHub: another account warns, not refuses

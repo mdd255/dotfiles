@@ -86,6 +86,16 @@ H.test("a GitHub change is refused with the account: nothing runs, nothing is dr
   H.eq({}, dropped)
 end)
 
+H.test("a push from a subdirectory makes the repo's data stale", function()
+  reset()
+  local top = vim.fn.tempname()
+  vim.fn.mkdir(top .. "/.git", "p")
+  vim.fn.mkdir(top .. "/sub", "p")
+  change("remote", { "git", "push" }, { cwd = top .. "/sub" })
+  H.eq({ "git " .. top .. "/sub" }, ran)
+  H.eq({ "prs " .. top, "runs " .. top }, dropped)
+end)
+
 H.test("a refused GitHub change tells the caller it failed", function()
   reset()
   local failed = false

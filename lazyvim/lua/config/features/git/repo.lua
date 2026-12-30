@@ -16,14 +16,22 @@ function M.open()
   return M.at(cache.root())
 end
 
+--- The same, with git run from the directory Neovim is in, so that `.` means what is under it.
+function M.here()
+  return M.at(cache.root(), vim.fn.getcwd())
+end
+
 --- Bind to the repo at `root`, such as the one a listed record came from.
 ---@param root string
-function M.at(root)
+---@param dir? string where git runs, `root` unless stated
+function M.at(root, dir)
+  dir = dir or root
+
   local R = {}
 
   --- exec.query in the repo, under git's own credentials.
   function R.query(argv, callback, opts)
-    exec.query(argv, vim.tbl_extend("force", opts or {}, { cwd = root }), callback)
+    exec.query(argv, vim.tbl_extend("force", opts or {}, { cwd = dir }), callback)
   end
 
   ---@param callback fun(branch: string) "" on a detached HEAD
@@ -51,7 +59,7 @@ function M.at(root)
 
   --- A change from a picker: `kind` says what it makes stale, see change.lua.
   function R.change(kind, cmd, words)
-    change(kind, cmd, vim.tbl_extend("error", words, { cwd = root }))
+    change(kind, cmd, vim.tbl_extend("error", words, { cwd = cmd[1] == "git" and dir or root }))
   end
 
   --- Run a gh command that reads, under the repo account.
