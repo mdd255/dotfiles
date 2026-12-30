@@ -201,18 +201,25 @@ end
 
 ---@param action "uninstall"|"update"
 ---@param names string[]
----@param reopen fun() called once the packages have changed
-function Project:change(action, names, reopen)
-  local list = table.concat(names, ", ")
-  local verb = action == "uninstall" and "Uninstalling" or "Updating"
+---@return string[] argv
+function Project:command(action, names)
+  return mutate_cmd(self.manager, action, names)
+end
 
-  change.run("packages", mutate_cmd(self.manager, action, names), {
+--- How item actions on the dependencies are done, see config/utils/item_actions.lua.
+---@param reopen fun() called once the packages have changed
+function Project:actions(reopen)
+  local root = self.root
+
+  return {
+    kind = "packages",
     reopen = reopen,
-    info_label = verb .. " " .. list .. "...",
-    success_label = action .. " done: " .. list,
-    failed_label = "Failed to " .. action .. ": ",
-    cwd = self.root,
-  })
+    notify = notify_opts,
+    cwd = root,
+    change = function(kind, subjects, words)
+      change.each(kind, subjects, vim.tbl_extend("force", words, { cwd = root }))
+    end,
+  }
 end
 
 ---@param root string

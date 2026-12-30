@@ -40,14 +40,38 @@ end
 
 --- What can be done with picked packages of `current`, see config/utils/item_actions.lua.
 local function package_actions(current)
-  local function change(action)
-    return function(packages, reopen)
-      local names = vim.tbl_map(function(p)
+  local function names(packages)
+    return table.concat(
+      vim.tbl_map(function(p)
         return p.name
-      end, packages)
+      end, packages),
+      ", "
+    )
+  end
 
-      current:change(action, names, reopen)
-    end
+  --- One command over everything picked.
+  local function change(text, action, verb)
+    return {
+      text = text,
+      takes = "all",
+      argv = function(packages)
+        return current:command(
+          action,
+          vim.tbl_map(function(p)
+            return p.name
+          end, packages)
+        )
+      end,
+      info = function(packages)
+        return verb .. " " .. names(packages) .. "..."
+      end,
+      success = function(packages)
+        return action .. " done: " .. names(packages)
+      end,
+      failed = function()
+        return "Failed to " .. action .. ": "
+      end,
+    }
   end
 
   return {
@@ -57,8 +81,8 @@ local function package_actions(current)
         open_url("https://www.npmjs.com/package/" .. p.name)
       end,
     },
-    { text = "󰚰 update", takes = "all", run = change("update") },
-    { text = " uninstall", takes = "all", run = change("uninstall") },
+    change("󰚰 update", "update", "Updating"),
+    change(" uninstall", "uninstall", "Uninstalling"),
     {
       text = " homepage",
       run = function(p)
@@ -125,7 +149,7 @@ local function packages_list(current)
       }
     end,
     on_confirm = function(selected, reopen)
-      item_actions.menu(package_actions(current), selected, { reopen = reopen, notify = notify_opts })
+      item_actions.menu(package_actions(current), selected, current:actions(reopen))
     end,
   })
 end
