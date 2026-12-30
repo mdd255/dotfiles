@@ -64,6 +64,15 @@ function M.at(root, dir)
     change(kind, cmd, vim.tbl_extend("error", words, { cwd = cmd[1] == "git" and dir or nil }), root)
   end
 
+  --- The same for one command per item, described as for the git change module's `each`.
+  function R.each(kind, items, words)
+    local function cwd(cmd)
+      return cmd[1] == "git" and dir or root
+    end
+
+    change.each(kind, items, vim.tbl_extend("error", words, { cwd = cwd }), root)
+  end
+
   --- Run a gh command that reads, under the repo account.
   ---@param argv string[]
   ---@param opts table as for exec.exec_async

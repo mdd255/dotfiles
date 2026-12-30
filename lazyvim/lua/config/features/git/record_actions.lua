@@ -54,27 +54,7 @@ local function domain(kind, record)
       record.repo.terminal(argv, opts)
     end,
     change = function(stale, records, words)
-      for _, record in ipairs(records) do
-        local function send(answer)
-          record.repo.change(stale, words.command(record, answer), {
-            confirm = words.confirm and words.confirm(),
-            info_label = words.info and words.info(record),
-            success_label = words.success(record),
-            failed_label = words.failed(record),
-            reads_github = words.reads_github,
-          })
-        end
-
-        if not words.ask then
-          send()
-        else
-          words.ask(record, function(answer)
-            if answer ~= nil then
-              send(answer)
-            end
-          end)
-        end
-      end
+      record.repo.each(stale, records, words)
     end,
   }
 end

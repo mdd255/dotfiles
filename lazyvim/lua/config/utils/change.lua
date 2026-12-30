@@ -1,7 +1,137 @@
 -- Commands that make cached data stale: each domain says which lists each kind of change drops.
-local mutation = require("config.utils.mutation")
+local exec = require("config.utils.exec")
+local input = require("config.utils.input")
 
 local M = {}
+
+-- Returns per-command on_success/on_failure hooks that run `on_done` once after
+-- `n` commands have finished (success or failure), if at least one succeeded, or `partial` says a
+-- failed one may still have changed something. Then `done` hears whether any succeeded.
+local function once_after(n, on_done, partial, done)
+  local pending, any_ok = n, false
+
+  local function finish(ok)
+    any_ok = any_ok or ok
+    pending = pending - 1
+
+    if pending > 0 then
+      return
+    end
+
+    if any_ok or partial then
+      on_done()
+    end
+
+    if done then
+      done(any_ok)
+    end
+  end
+
+  return function()
+    finish(true)
+  end, function()
+    finish(false)
+  end
+end
+
+--- A command that changes what a picker shows, run once per picked item.
+---@class Mutation
+---@field notify table vim.notify opts
+---@field changed fun() drops what is now stale and reopens what should be shown
+---@field command fun(item: any, answer?: any): string[]
+---@field success fun(item: any, answer?: any): string
+---@field failed fun(item: any, answer?: any): string
+---@field info? fun(item: any, answer?: any): string
+---@field confirm? fun(items: any[]): string prompt; set for dangerous mutations
+---@field ask? fun(item: any, reply: fun(answer?: any)) input needed per item; reply(nil) skips it
+---@field quiet? boolean report failures only
+---@field stale_on_failure? boolean a failed command may have got partway, so call `changed` anyway
+---@field done? fun(ok: boolean) called once after the batch, after `changed`
+---@field cwd? string|fun(cmd: string[]): string
+---@field gate? fun(cmd: string[], go: fun(), refused: fun()) a say over whether commands run
+
+--- Confirm if dangerous, run on every item, then call `changed` once for the batch.
+---@param mutation Mutation
+---@param items any[]
+local function apply(mutation, items)
+  local on_success, on_failure = once_after(#items, mutation.changed, mutation.stale_on_failure, mutation.done)
+  local gate = mutation.gate or function(_, go)
+    go()
+  end
+
+  local function send(item, answer)
+    local cmd = mutation.command(item, answer)
+    local cwd = mutation.cwd
+
+    if type(cwd) == "function" then
+      cwd = cwd(cmd)
+    end
+
+    exec.exec_async(cmd, {
+      notify = mutation.notify,
+      info_label = mutation.info and mutation.info(item, answer),
+      success_label = mutation.success(item, answer),
+      failed_label = mutation.failed(item, answer),
+      on_success = on_success,
+      on_failure = on_failure,
+      suppress_notify = mutation.quiet,
+      cwd = cwd,
+    })
+  end
+
+  -- one prompt at a time, so that they do not stack on top of each other
+  local function ask(i)
+    local item = items[i]
+
+    if item == nil then
+      return
+    end
+
+    mutation.ask(item, function(answer)
+      if answer == nil then
+        on_failure()
+      else
+        -- the command is only known once answered, so the gate is per item here
+        gate(mutation.command(item, answer), function()
+          send(item, answer)
+        end, on_failure)
+      end
+
+      ask(i + 1)
+    end)
+  end
+
+  local function start()
+    if mutation.ask then
+      ask(1)
+      return
+    end
+
+    for _, item in ipairs(items) do
+      send(item)
+    end
+  end
+
+  local function confirmed()
+    if mutation.confirm then
+      input.confirm_dangerous(mutation.confirm(items), start)
+    else
+      start()
+    end
+  end
+
+  if mutation.ask or not mutation.gate then
+    confirmed()
+    return
+  end
+
+  -- one gate for the batch: nothing ran when it refuses, so nothing is stale
+  gate(mutation.command(items[1]), confirmed, function()
+    if mutation.done then
+      mutation.done(false)
+    end
+  end)
+end
 
 ---@param notify table vim.notify opts
 ---@param kinds table<string, { drop: fun(root?: string) }[]> what each kind of change makes stale
@@ -10,11 +140,6 @@ function M.new(notify, kinds)
 
   local function stale_of(kind)
     return assert(kinds[kind], "unknown kind of change: " .. tostring(kind))
-  end
-
-  --- Refuse an unknown kind, for a caller that has work to do before the change runs.
-  function C.check(kind)
-    stale_of(kind)
   end
 
   --- Forget what a change of this kind, already made, has made stale.
@@ -63,7 +188,7 @@ function M.new(notify, kinds)
       done = done,
     })
 
-    mutation.apply(batch, items)
+    apply(batch, items)
   end
 
   --- The same for one command, described by its words instead of functions of an item.

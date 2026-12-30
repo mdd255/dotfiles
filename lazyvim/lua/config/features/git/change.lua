@@ -19,28 +19,40 @@ local M = {
   stale = core.stale,
 }
 
+-- git has its own credentials: only what runs through gh depends on the gh account
+local function gate(root, reads_github)
+  return function(cmd, go, refused)
+    if cmd[1] ~= "gh" then
+      go()
+    elseif reads_github then
+      account.for_read(root, go)
+    else
+      account.for_write(root, go, refused)
+    end
+  end
+end
+
+--- One command per item. `words` are as for the shared change module's `each`, where `cwd` is `root`
+--- unless stated, plus `reads_github`: a `gh` command is taken to change GitHub, and is refused under
+--- another account, unless it says it only reads.
+---@param kind "remote"|"runs"|"local"
+---@param items any[]
+---@param root string the repo whose data goes stale
+function M.each(kind, items, words, root)
+  local with = vim.tbl_extend("keep", words, { cwd = root })
+  with.gate = gate(root, words.reads_github)
+
+  core.each(kind, items, with, root)
+end
+
+--- The same for one command, described by its words.
 ---@param kind "remote"|"runs"|"local"
 ---@param cmd string[]
----@param words table as for the shared change module's `run`, where `cwd` is `root` unless stated, plus `reads_github`: a `gh` command
---- is taken to change GitHub, and is refused under another account, unless it says it only reads
----@param root string the repo whose data goes stale
 local function run(_, kind, cmd, words, root)
-  core.check(kind)
-
   local with = vim.tbl_extend("keep", words, { cwd = root })
+  with.gate = gate(root, words.reads_github)
 
-  local function go()
-    core.run(kind, cmd, with, root)
-  end
-
-  -- git has its own credentials: only what runs through gh depends on the gh account
-  if cmd[1] ~= "gh" then
-    go()
-  elseif words.reads_github then
-    account.for_read(root, go)
-  else
-    account.for_write(root, go, words.on_failure)
-  end
+  core.run(kind, cmd, with, root)
 end
 
 return setmetatable(M, { __call = run })
