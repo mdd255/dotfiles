@@ -24,6 +24,12 @@ H.processes(function(argv, opts)
   local verb = argv[2]
   world.dirs[opts.cwd or "current"] = true
 
+  if verb == "fetch" then
+    return ""
+  elseif verb == "merge-base" then
+    return world.behind and "" or false
+  end
+
   if verb == "log" then
     return world.title and (world.title .. "\n") or false
   elseif verb == "symbolic-ref" then
@@ -129,6 +135,10 @@ end)
 H.test("pushes first when origin is behind, and the PR list is stale", function()
   H.eq({ "push", "pr" }, run({ remote_sha = "bbb" }))
   H.eq(2, world.dropped) -- after the push, and after the create
+end)
+
+H.test("does not push a branch that is only behind origin", function()
+  H.eq({ "pr" }, run({ remote_sha = "bbb", behind = true }))
 end)
 
 H.test("pushes a branch origin does not have", function()

@@ -108,6 +108,16 @@ local function needs_push(local_sha, ls_remote)
   return local_sha ~= remote_sha
 end
 
+--- Whether origin's commit already contains the local head, which a push would then be refused for.
+local function behind_origin(repo, head, remote_sha, cb)
+  -- origin's commit may not be here yet
+  repo.query({ "git", "fetch", "origin", "refs/heads/" .. head }, function()
+    repo.query({ "git", "merge-base", "--is-ancestor", head, remote_sha }, function(out)
+      cb(out ~= nil)
+    end)
+  end)
+end
+
 local function push_if_needed(repo, head, on_pushed, on_failure)
   git_out(repo, { "git", "rev-parse", head }, function(local_sha)
     git_out(repo, { "git", "ls-remote", "--heads", "origin", "refs/heads/" .. head }, function(remote)
@@ -116,16 +126,33 @@ local function push_if_needed(repo, head, on_pushed, on_failure)
         return
       end
 
-      repo.exec({ "git", "push", "-v", "-u", "origin", head }, {
-        notify = notify_opts,
-        suppress_notify = true,
-        failed_label = "Failed to push branch: ",
-        on_success = function()
-          repo.stale() -- stale even if creating the PR then fails
+      local function push()
+        repo.exec({ "git", "push", "-v", "-u", "origin", head }, {
+          notify = notify_opts,
+          suppress_notify = true,
+          failed_label = "Failed to push branch: ",
+          on_success = function()
+            repo.stale() -- stale even if creating the PR then fails
+            on_pushed()
+          end,
+          on_failure = on_failure,
+        })
+      end
+
+      local remote_sha = remote:match("^(%x+)")
+
+      if local_sha == "" or not remote_sha then
+        push()
+        return
+      end
+
+      behind_origin(repo, head, remote_sha, function(behind)
+        if behind then
           on_pushed()
-        end,
-        on_failure = on_failure,
-      })
+        else
+          push()
+        end
+      end)
     end)
   end)
 end
