@@ -1,4 +1,4 @@
--- The repo a GitHub flow was opened in: what the flow reads and changes is there, wherever Neovim
+-- The repo a git or GitHub flow was opened in: what the flow reads and changes is there, wherever Neovim
 -- is by then.
 local cache = require("config.cache")
 local exec = require("config.utils.exec")
@@ -22,8 +22,8 @@ function M.at(root)
   local R = {}
 
   --- exec.query in the repo, under git's own credentials.
-  function R.query(argv, callback)
-    exec.query(argv, { cwd = root }, callback)
+  function R.query(argv, callback, opts)
+    exec.query(argv, vim.tbl_extend("force", opts or {}, { cwd = root }), callback)
   end
 
   --- exec.exec_async in the repo.
@@ -34,6 +34,11 @@ function M.at(root)
   ---@param callback fun(branch: string) "" on a detached HEAD
   function R.head(callback)
     context.branch(callback, root)
+  end
+
+  --- branches.branch_picker over the repo's branches.
+  function R.branch_picker(opts)
+    branches.branch_picker(vim.tbl_extend("force", opts, { root = root }))
   end
 
   ---@param callback fun(names: string[]?) local and origin's, each once; nil when git failed

@@ -99,6 +99,7 @@ function M.branch_picker(opts)
       exclude_current = opts.exclude_current,
       unique = true,
       local_only = opts.local_only,
+      root = opts.root,
     }, function(branches, worktree_set, remote_only)
       if not branches then
         return
@@ -140,7 +141,7 @@ function M.branch_picker(opts)
         end,
       })
     end)
-  end)
+  end, opts.root)
 end
 
 return M

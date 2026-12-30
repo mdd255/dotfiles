@@ -12,4 +12,4 @@
 
 **Field kind**: what a form field's value is: a choice (one item), a list (comma separated items) or text (anything, kept as typed, items are hints).
 
-**Flow repo**: the repo a GitHub flow was opened in. Everything the flow reads and changes is there, wherever Neovim is by then. A record listed from a repo carries it, and its actions act through the flow repo of that record.
+**Flow repo**: the repo a git or GitHub flow was opened in. Everything the flow reads and changes is there, wherever Neovim is by then. A record listed from a repo carries it, and its actions act through the flow repo of that record.
