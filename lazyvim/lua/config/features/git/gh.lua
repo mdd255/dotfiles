@@ -106,7 +106,7 @@ local PR_ACTIONS = {
     text = " Comment",
     hl = HL.ident,
     run = function(pr)
-      editor_input("  PR Body — <C-CR> confirm ", {}, function(body)
+      editor_input("  Comment — <C-CR> confirm ", {}, function(body)
         if body == "" then
           return
         end
