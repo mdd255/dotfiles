@@ -25,8 +25,10 @@ local shorten_filename = function(full_filename, context)
 
   local filename = trim_ft(full_filename)
 
-  if vim.g.diffview_progress and context and vim.g.diffview_tab == context.tabnr then
-    return filename .. " " .. vim.g.diffview_progress
+  local progress = context and require("config.features.git.diff_progress").text(context.tabnr)
+
+  if progress then
+    return filename .. " " .. progress
   end
 
   return filename

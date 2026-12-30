@@ -2,6 +2,7 @@
 -- Diffview options, keymaps and hooks (progress counter in the tabline, gitsigns blame off).
 local chrome = require("config.utils.chrome")
 local git = require("config.features.git")
+local progress = require("config.features.git.diff_progress")
 
 local M = {}
 
@@ -14,45 +15,7 @@ function M.setup()
   end
 
   local function update_diffview_progress()
-    local view = require("diffview.lib").get_current_view()
-
-    if not view or not view.panel then
-      return
-    end
-
-    local file_dict = view.panel.files
-
-    if not file_dict then
-      return
-    end
-
-    local files = {}
-    vim.list_extend(files, file_dict.working or {})
-    vim.list_extend(files, file_dict.staged or {})
-    vim.list_extend(files, file_dict.conflicting or {})
-
-    local total = #files
-
-    if total == 0 then
-      return
-    end
-
-    local cur = view.panel.cur_file or view.cur_file
-
-    if cur then
-      for i, f in ipairs(files) do
-        local path_match = f.path and cur.path and f.path == cur.path
-        local abs_match = f.absolute_path and cur.absolute_path and f.absolute_path == cur.absolute_path
-        if f == cur or path_match or abs_match then
-          vim.g.diffview_progress = "[" .. i .. "/" .. total .. "]"
-          vim.cmd("redrawtabline")
-          return
-        end
-      end
-    end
-
-    vim.g.diffview_progress = "[1/" .. total .. "]"
-    vim.cmd("redrawtabline")
+    progress.update(require("diffview.lib").get_current_view())
   end
 
   local blame_was_on = false
@@ -61,7 +24,7 @@ function M.setup()
     enhanced_diff_hl = true,
     hooks = {
       view_opened = function()
-        vim.g.diffview_tab = vim.api.nvim_tabpage_get_number(0)
+        progress.opened()
 
         local tab = vim.api.nvim_get_current_tabpage()
         chrome.bare_tab(tab)
@@ -89,7 +52,7 @@ function M.setup()
       end,
 
       view_post_layout = function()
-        vim.g.diffview_tab = vim.g.diffview_tab or vim.api.nvim_tabpage_get_number(0)
+        progress.laid_out()
         vim.schedule(update_diffview_progress)
       end,
 
@@ -98,8 +61,7 @@ function M.setup()
       end,
 
       view_closed = function()
-        vim.g.diffview_progress = nil
-        vim.g.diffview_tab = nil
+        progress.closed()
 
         if blame_was_on then
           local gs_ok, gs = pcall(require, "gitsigns")
