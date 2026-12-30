@@ -8,8 +8,16 @@ vim.keymap.set("n", "<Leader>k", lsp_functions.lsp_clients, { noremap = true, si
 
 -- Diagnostics
 map({
-  { "tn", "<cmd>lua vim.diagnostic.jump({ count = 1, float = true })<Cr>", { modes = { "n" }, desc = "Go to next diagnostics" } },
-  { "te", "<cmd>lua vim.diagnostic.jump({ count = -1, float = true })<Cr>", { modes = { "n" }, desc = "Go to prev diagnostics" } },
+  {
+    "tn",
+    "<cmd>lua vim.diagnostic.jump({ count = 1, float = true })<Cr>",
+    { modes = { "n" }, desc = "Go to next diagnostics" },
+  },
+  {
+    "te",
+    "<cmd>lua vim.diagnostic.jump({ count = -1, float = true })<Cr>",
+    { modes = { "n" }, desc = "Go to prev diagnostics" },
+  },
   { "ta", "<cmd>lua Snacks.picker.diagnostics_buffer()<Cr>", { modes = { "n" }, desc = "LSP diagnostics" } },
   { "tA", "<cmd>lua Snacks.picker.diagnostics()<Cr>", { modes = { "n" }, desc = "Workspace LSP diagnostics" } },
 })

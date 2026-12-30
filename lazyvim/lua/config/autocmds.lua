@@ -1,10 +1,11 @@
-
 local function set_noice_hls()
   vim.api.nvim_set_hl(0, "NoiceCmdlinePopupBorder", { link = "FloatBorder" })
 end
 
 local function set_transparent_bg()
-  if vim.g.neovide then return end
+  if vim.g.neovide then
+    return
+  end
   vim.api.nvim_set_hl(0, "Normal", { bg = "none" })
   vim.api.nvim_set_hl(0, "NormalNC", { bg = "none" })
   vim.api.nvim_set_hl(0, "NormalFloat", { bg = "none" })
