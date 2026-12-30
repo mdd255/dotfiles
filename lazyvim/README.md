@@ -83,6 +83,13 @@ t<key>                 # LSP commands (localleader is 't')
   - `picker.menu_picker`, `picker.action_menu(actions, ctx, handler, opts)` for pickers.
   - `form.form` for multi-field forms.
 - **Git, docker and package changes** go through `config.utils.change`, with `run` for one command and `each` for one per picked item. Each domain states what each kind of change makes stale.
+- **Git and GitHub flows** (`config/features/git`), in the terms of [GLOSSARY.md](GLOSSARY.md):
+  - `repo` binds a flow to one repo. A listed PR or run acts in the repo it was listed from.
+  - A resource list keeps that repo through filter, refresh and reopen.
+  - `record_actions` holds the PR and run menus. An action that changes something is described as data.
+  - A `gh` command that makes a change is a write, and is refused under another account, unless it
+    declares `reads_github`.
+- **Specs** run from `lazyvim/`, one file at a time: `nvim --headless -u NONE -l tests/<name>_spec.lua`.
 - **Lazy loading**: `config/features/package-json` loads on the first JS/TS/JSON buffer (see `autocmds.lua`).
 
 ---
