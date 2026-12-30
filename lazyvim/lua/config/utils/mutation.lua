@@ -105,36 +105,4 @@ function M.apply(mutation, items)
   end
 end
 
---- Single-command mutations that share one refresh.
----@param notify table vim.notify opts
----@param changed fun()
----@return fun(cmd: string[], words: table) run words: success_label, failed_label, info_label?, confirm?, quiet?, cwd?, stale_on_failure?, done?
-function M.mutator(notify, changed)
-  return function(cmd, words)
-    M.apply({
-      notify = notify,
-      changed = changed,
-      quiet = words.quiet,
-      cwd = words.cwd,
-      stale_on_failure = words.stale_on_failure,
-      done = words.done,
-      confirm = words.confirm and function()
-        return words.confirm
-      end,
-      command = function()
-        return cmd
-      end,
-      info = function()
-        return words.info_label
-      end,
-      success = function()
-        return words.success_label
-      end,
-      failed = function()
-        return words.failed_label
-      end,
-    }, { cmd })
-  end
-end
-
 return M

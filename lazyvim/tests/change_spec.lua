@@ -22,16 +22,19 @@ package.loaded["config.features.git.repo_gh"] = {
     allow(action, on_refused)
   end,
 }
-package.loaded["config.utils.mutation"] = {
-  mutator = function(_, changed)
-    return function(cmd, words)
-      ran[#ran + 1] = cmd[1] .. " " .. tostring(words.cwd)
-      changed()
-    end
-  end,
-}
+H.processes(function(argv, opts)
+  ran[#ran + 1] = argv[1] .. " " .. tostring(opts.cwd)
+  return ""
+end)
 
-local change = require("config.features.git.change")
+local git_change = require("config.features.git.change")
+
+local change = setmetatable({ stale = git_change.stale }, {
+  __call = function(_, ...)
+    git_change(...)
+    H.flush()
+  end,
+})
 
 local function reset()
   dropped, ran = {}, {}
@@ -106,6 +109,7 @@ H.test("a change stays in the repo it started in", function()
   local root = require("config.cache").root()
   vim.cmd.cd("/")
   later()
+  H.flush()
   H.eq("gh " .. root, ran[#ran])
   H.eq({ "prs " .. root, "runs " .. root }, dropped)
 end)

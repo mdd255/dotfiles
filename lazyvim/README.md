@@ -82,7 +82,7 @@ t<key>                 # LSP commands (localleader is 't')
   - `editor.term_cmd(argv, opts)` to run a command in a terminal tab; arguments need no quoting.
   - `picker.menu_picker`, `picker.action_menu(actions, ctx, handler, opts)` for pickers.
   - `form.form` for multi-field forms.
-- **Git and docker changes** go through each feature's `change` module, a table of what each kind makes stale over `config.utils.change`.
+- **Git, docker and package changes** go through `config.utils.change`, with `run` for one command and `each` for one per picked item. Each domain states what each kind of change makes stale.
 - **Lazy loading**: `config/features/package-json` loads on the first JS/TS/JSON buffer (see `autocmds.lua`).
 
 ---

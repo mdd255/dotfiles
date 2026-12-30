@@ -1,11 +1,13 @@
 -- Locating and reading the current project's package.json.
 
-local mutation = require("config.utils.mutation")
+local changes = require("config.utils.change")
 local history = require("config.features.package-json.history")
 
 local M = {}
 
 local notify_opts = { title = " Package.json" }
+-- the dependencies are read from package.json each time: no cached list goes stale
+local change = changes.new(notify_opts, { packages = {} })
 
 ---@param buf? integer  buffer whose file locates package.json (default: current)
 local function find_pkg_root(buf)
@@ -199,12 +201,13 @@ end
 
 ---@param action "uninstall"|"update"
 ---@param names string[]
----@param changed fun() called once the packages have changed
-function Project:change(action, names, changed)
+---@param reopen fun() called once the packages have changed
+function Project:change(action, names, reopen)
   local list = table.concat(names, ", ")
   local verb = action == "uninstall" and "Uninstalling" or "Updating"
 
-  mutation.mutator(notify_opts, changed)(mutate_cmd(self.manager, action, names), {
+  change.run("packages", mutate_cmd(self.manager, action, names), {
+    reopen = reopen,
     info_label = verb .. " " .. list .. "...",
     success_label = action .. " done: " .. list,
     failed_label = "Failed to " .. action .. ": ",

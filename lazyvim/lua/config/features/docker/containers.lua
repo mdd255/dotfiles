@@ -4,7 +4,6 @@ local input = require("config.utils.input")
 local term_cmd = editor.term_cmd
 local HL = input.HL
 local custom_input = input.custom_input
-local mutation = require("config.utils.mutation")
 local change = require("config.features.docker.change")
 local containers = require("config.features.docker.resources").containers
 local container = require("config.features.docker.container")
@@ -19,14 +18,12 @@ local CONTAINER_FILTERS = {
 }
 
 local function apply(command, ctx)
-  local changed = change.changed("containers", ctx.reopen)
-  mutation.apply(vim.tbl_extend("error", command, { changed = changed }), ctx.picked)
+  change.each("containers", ctx.picked, vim.tbl_extend("error", command, { reopen = ctx.reopen }))
 end
 
 -- one `docker <args> <id>` per selected container, reopening the picker once all are done
 local function container_command(name, args, verb, past, confirm)
   local command = {
-    notify = notify_opts,
     confirm = confirm,
     command = function(c)
       local cmd = vim.list_extend({ "docker" }, args)
@@ -50,7 +47,6 @@ local function container_command(name, args, verb, past, confirm)
 end
 
 local rename = {
-  notify = notify_opts,
   ask = function(c, reply)
     local function skip()
       reply(nil)

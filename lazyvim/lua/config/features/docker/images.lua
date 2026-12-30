@@ -5,7 +5,6 @@ local forms = require("config.utils.form")
 local term_cmd = editor.term_cmd
 local HL = input.HL
 local custom_input = input.custom_input
-local mutation = require("config.utils.mutation")
 local change = require("config.features.docker.change")
 local containers = require("config.features.docker.containers")
 local images = require("config.features.docker.resources").images
@@ -15,7 +14,6 @@ local notify_opts = docker_logic.notify_opts
 local M = {}
 
 local remove = {
-  notify = notify_opts,
   confirm = function(images)
     return " 󰧧 Force-remove " .. #images .. " image(s)?"
   end,
@@ -90,7 +88,7 @@ local IMAGE_ACTIONS = {
     hl = HL.err,
     run = function(ctx)
       local images = ctx.picked
-      mutation.apply(vim.tbl_extend("error", remove, { changed = change.changed("images", ctx.reopen) }), images)
+      change.each("images", images, vim.tbl_extend("error", remove, { reopen = ctx.reopen }))
     end,
   },
   {
