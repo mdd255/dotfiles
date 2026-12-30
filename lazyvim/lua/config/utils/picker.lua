@@ -166,6 +166,13 @@ function M.cached(resource)
   }
 end
 
+-- snacks keeps the first title it drew as a template, which has to go for a new one to show
+local function retitle(picker, title)
+  local win = picker.layout.root
+  win.opts.title, win.meta.title_tpl = title, nil
+  picker:update_titles()
+end
+
 ---@param spec ResourceListSpec
 ---@return fun() open
 function M.resource_list(spec)
@@ -179,6 +186,14 @@ function M.resource_list(spec)
     end
 
     local filter = spec.filters and spec.filters[filter_idx]
+
+    local function title_of(data)
+      if type(spec.title) == "function" then
+        return spec.title(data)
+      end
+
+      return { { filter and (spec.title .. " · " .. filter.name) or spec.title, "DiagnosticInfo" } }
+    end
 
     local function load(on_data)
       local function answered()
@@ -229,6 +244,7 @@ function M.resource_list(spec)
             end
 
             items = spec.items(new_data)
+            retitle(picker, title_of(new_data))
             picker:refresh()
           end)
         end
@@ -243,14 +259,6 @@ function M.resource_list(spec)
         end
       end
 
-      local title
-
-      if type(spec.title) == "function" then
-        title = spec.title(data)
-      else
-        title = { { filter and (spec.title .. " · " .. filter.name) or spec.title, "DiagnosticInfo" } }
-      end
-
       local function choose(choice)
         spec.on_confirm(choice, again)
       end
@@ -263,7 +271,7 @@ function M.resource_list(spec)
         preview = spec.layout.preview and "preview" or nil,
         -- the filter and refresh keys live in the picker, so it has to stay open with nothing in it
         show_empty = true,
-        layout = layout.custom_layout(vim.tbl_extend("error", { title = title }, spec.layout)),
+        layout = layout.custom_layout(vim.tbl_extend("error", { title = title_of(data) }, spec.layout)),
         actions = actions,
         win = { input = { keys = input_keys }, list = { keys = list_keys } },
         confirm = function(picker, item)
