@@ -1,5 +1,6 @@
 local input = require("config.utils.input")
 local layout = require("config.utils.layout")
+local cache = require("config.cache")
 
 local M = {}
 
@@ -129,6 +130,7 @@ end
 
 --- Picker over loaded items: loading message, a filter remembered for the session,
 --- refresh, the caller's own keys, and handing on the choice once the picker has closed.
+--- A source with `bind` is bound afresh each time the list is opened, and the result is what is used.
 ---@class ResourceSource
 ---@field load fun(filter?: table, on_data: fun(data: any), on_fail: fun())
 ---@field refresh? fun() forget what was loaded; without it the list has no refresh key
@@ -148,15 +150,22 @@ end
 ---@field on_confirm fun(choice: any, reopen: fun()) `reopen` shows the list again, as after a mutation
 
 --- A cached resource as a source. Its `load` says itself that it is loading or has failed.
+--- Bound to the repo Neovim is in when the list is opened, which a resource of no repo ignores.
 ---@param resource CacheResource
----@return ResourceSource
+---@return { bind: fun(): ResourceSource }
 function M.cached(resource)
   return {
-    load = function(filter, on_data, on_fail)
-      resource.load(on_data, filter, on_fail)
-    end,
-    refresh = function()
-      resource.drop()
+    bind = function()
+      local root = cache.root()
+
+      return {
+        load = function(filter, on_data, on_fail)
+          resource.load(on_data, filter, on_fail, root)
+        end,
+        refresh = function()
+          resource.drop(root)
+        end,
+      }
     end,
   }
 end
@@ -164,11 +173,15 @@ end
 ---@param spec ResourceListSpec
 ---@return fun() open
 function M.resource_list(spec)
-  local source = spec.source
   local filter_idx = 1
   local loading_id = "resource_list_" .. spec.name
 
-  local function open()
+  --- Show the list over `source`: filtering and reopening stay on it, so in the repo it was bound to.
+  local function show(source)
+    local function again()
+      show(source)
+    end
+
     local filter = spec.filters and spec.filters[filter_idx]
 
     local function load(on_data)
@@ -226,7 +239,7 @@ function M.resource_list(spec)
         actions.cycle_filter = function(picker)
           filter_idx = filter_idx % #spec.filters + 1
           picker:close()
-          vim.schedule(open)
+          vim.schedule(again)
         end
       end
 
@@ -239,7 +252,7 @@ function M.resource_list(spec)
       end
 
       local function choose(choice)
-        spec.on_confirm(choice, open)
+        spec.on_confirm(choice, again)
       end
 
       local pick = {
@@ -262,7 +275,9 @@ function M.resource_list(spec)
     end)
   end
 
-  return open
+  return function()
+    show(spec.source.bind and spec.source.bind() or spec.source)
+  end
 end
 
 return M

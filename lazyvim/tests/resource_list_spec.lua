@@ -211,4 +211,53 @@ H.test("confirming hands on a way to reopen the list", function()
   H.eq(2, #picks)
 end)
 
+H.test("a list stays in the repo it was opened in until it is opened again", function()
+  local function repo()
+    local dir = vim.fn.tempname()
+    vim.fn.mkdir(dir .. "/.git", "p")
+    return vim.uv.fs_realpath(dir)
+  end
+
+  local a, b, start = repo(), repo(), vim.fn.getcwd()
+  local asked, reopen = {}, nil
+  local resource = cache.resource({
+    name = "bound",
+    label = "bound",
+    ttl = 60000,
+    repo = true,
+    fetch = function(callback, root)
+      asked[#asked + 1] = root
+      callback({ "a" })
+    end,
+  })
+  local open = list({
+    source = pickers.cached(resource),
+    filters = { { name = "All" }, { name = "None" } },
+    on_confirm = function(_, again)
+      reopen = again
+    end,
+  })
+
+  vim.cmd.cd(a)
+  open()
+  H.flush()
+  vim.cmd.cd(b)
+
+  picks[1].actions.refresh(fake_picker())
+  H.flush()
+  picks[1].actions.cycle_filter(fake_picker())
+  H.flush()
+  picks[2].confirm(fake_picker(), "a")
+  H.flush()
+  resource.drop(a)
+  reopen()
+  H.flush()
+  H.eq({ a, a, a }, asked)
+
+  open()
+  H.flush()
+  H.eq(b, asked[#asked])
+  vim.cmd.cd(start)
+end)
+
 H.done()
