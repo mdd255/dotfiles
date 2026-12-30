@@ -4,6 +4,7 @@ local H = require("helpers")
 local root = "/first"
 local changes, ran, said, log_ok = {}, {}, {}, true
 local picked, typed, edited, opened
+local stashes
 
 -- Neovim sits below the top of its repo
 vim.fn.getcwd = function()
@@ -58,7 +59,7 @@ H.processes(function(argv, opts)
   if argv[2] == "branch" then
     return "feature\n"
   elseif argv[2] == "stash" then
-    return "stash@{0}: WIP\n"
+    return stashes
   elseif argv[2] == "log" and argv[3] == "--oneline" then
     return "abc123 one\n"
   end
@@ -71,6 +72,7 @@ local git = require("config.features.git.git")
 local function reset()
   root, changes, ran, said, log_ok = "/first", {}, {}, {}, true
   picked, typed, edited, opened = nil, nil, nil, nil
+  stashes = "h1 stash@{0}: WIP\n"
 end
 
 --- Neovim moves to another repo while a picker or a prompt is open.
@@ -94,7 +96,7 @@ end)
 
 H.test("what a picker listed is changed in the repo it was listed from", function()
   for _, case in ipairs({
-    { git.git_stash_apply, "git stash apply stash@{0}" },
+    { git.git_stash_apply, "git stash apply h1" },
     { git.git_stash_drop, "git stash drop stash@{0}" },
     { git.git_reset_hard, "git reset --hard abc123" },
     { git.git_reset_soft, "git reset --soft abc123" },
@@ -105,6 +107,7 @@ H.test("what a picker listed is changed in the repo it was listed from", functio
     case[1]()
     move()
     picked.select(picked.items[1])
+    H.flush()
     H.eq({ { case[2], "/first/sub" } }, changed())
   end
 end)
@@ -146,6 +149,7 @@ H.test("a picker reopens on the flow repo", function()
   git.git_stash_drop()
   move()
   picked.select(picked.items[1])
+  H.flush()
   changes[1].after()
   H.flush()
   H.eq({ "stash", "/first/sub" }, ran[#ran])
@@ -156,6 +160,27 @@ H.test("a picker reopens on the flow repo", function()
   picked.select("x")
   changes[1].after()
   H.eq("/first", picked.root)
+end)
+
+H.test("a drop follows the stash that was picked, though its number has moved", function()
+  reset()
+  git.git_stash_drop()
+  H.flush()
+  stashes = "h2 stash@{0}: newer\nh1 stash@{1}: WIP\n"
+  picked.select(picked.items[1])
+  H.flush()
+  H.eq({ { "git stash drop stash@{1}", "/first/sub" } }, changed())
+end)
+
+H.test("a stash that has gone is not replaced by the one now in its place", function()
+  reset()
+  git.git_stash_drop()
+  H.flush()
+  stashes = "h2 stash@{0}: newer\n"
+  picked.select(picked.items[1])
+  H.flush()
+  H.eq({}, changed())
+  assert(said[1] and said[1]:find("no longer", 1, true), vim.inspect(said))
 end)
 
 H.test("a commit action acts in the repo the log was read from", function()

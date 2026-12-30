@@ -39,10 +39,16 @@ local function format_commit(item)
   }
 end
 
+--- A stash is known by its commit: `stash@{n}` moves when another is pushed or dropped.
+local function list_stashes(repo, callback)
+  list_lines(repo, { "git", "stash", "list", "--format=%H %gd: %gs" }, "stashes", function(line)
+    local hash, text = line:match("^(%S+) (.*)$")
+    return { text = text, hash = hash, ref = text:match("^(stash@{%d+})") }
+  end, callback)
+end
+
 local function get_stashes(repo, callback)
-  list_lines(repo, { "git", "stash", "list" }, "stashes", function(line)
-    return { text = line, ref = line:match("^(stash@{%d+})") }
-  end, function(items)
+  list_stashes(repo, function(items)
     if #items == 0 then
       vim.notify("No stashes found", vim.log.levels.INFO, notify_opts)
       return
@@ -267,19 +273,11 @@ function M.git_stash_push()
   })
 end
 
-function M.git_status()
-  exec.exec_async({ "git", "status", "--short" }, {
-    notify = notify_opts,
-    success_label = "Git status:",
-    failed_label = "Failed to get status: ",
-  })
-end
-
 function M.git_stash_apply()
   local repo = repository.here()
 
   stash_picker(repo, "Apply stash", function(item)
-    repo.change("local", { "git", "stash", "apply", item.ref }, {
+    repo.change("local", { "git", "stash", "apply", item.hash }, {
       success_label = "Stash applied: " .. item.ref,
       failed_label = "Failed to apply stash: ",
     })
@@ -288,13 +286,25 @@ end
 
 local function stash_drop(repo)
   stash_picker(repo, "Drop stash", function(item)
-    repo.change("local", { "git", "stash", "drop", item.ref }, {
-      after = function()
-        stash_drop(repo)
-      end,
-      success_label = "Stash dropped: " .. item.ref,
-      failed_label = "Failed to drop stash: ",
-    })
+    -- `git stash drop` takes a number only, so ask which one the picked stash has now
+    list_stashes(repo, function(now)
+      local found = vim.iter(now):find(function(stash)
+        return stash.hash == item.hash
+      end)
+
+      if not found then
+        vim.notify("That stash is no longer there: " .. item.text, vim.log.levels.WARN, notify_opts)
+        return
+      end
+
+      repo.change("local", { "git", "stash", "drop", found.ref }, {
+        after = function()
+          stash_drop(repo)
+        end,
+        success_label = "Stash dropped: " .. found.ref,
+        failed_label = "Failed to drop stash: ",
+      })
+    end)
   end, "DiagnosticError")
 end
 
