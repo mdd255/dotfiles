@@ -1,14 +1,14 @@
 local find_pkg_root = require("config.features.package-json.project").find_pkg_root
 local packages = require("config.features.package-json.packages")
 local scripts = require("config.features.package-json.scripts")
-local output = require("config.features.package-json.output")
+local script_run = require("config.features.package-json.script_run")
 
 local M = {}
 
 M.pick_packages = packages.pick_packages
 M.pick_scripts = scripts.pick_scripts
 M.rerun_last = scripts.rerun_last
-M.toggle_output = output.toggle_output
+M.toggle_output = script_run.toggle_output
 
 -- ── Setup ─────────────────────────────────────────────────────────────────────
 

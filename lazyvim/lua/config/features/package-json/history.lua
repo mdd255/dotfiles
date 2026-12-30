@@ -1,4 +1,4 @@
--- Persisted args history, script order and last run.
+-- Persisted args history, script order and last run. Storage for script_run.lua only.
 
 local M = {}
 

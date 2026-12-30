@@ -1,6 +1,7 @@
 local forms = require("config.utils.form")
 
 local project = require("config.features.package-json.project")
+local script_run = require("config.features.package-json.script_run")
 local notify_opts = project.notify_opts
 
 local M = {}
@@ -19,7 +20,7 @@ function M.pick_scripts()
     return
   end
 
-  local names = current:scripts()
+  local names = script_run.scripts(current)
 
   forms.form({
     title = "   Run script · " .. current.manager .. " ",
@@ -46,12 +47,12 @@ function M.pick_scripts()
         kind = "text",
         depends = { "script" },
         items = function(cb, data)
-          cb(current:past_args(data.script or ""))
+          cb(script_run.past_args(current, data.script or ""))
         end,
       },
     },
     on_submit = function(d)
-      current:run(d.script, d.args)
+      script_run.run(current, d.script, d.args)
     end,
   })
 end
@@ -59,7 +60,7 @@ end
 function M.rerun_last()
   local current = project.current()
 
-  if current and not current:rerun() then
+  if current and not script_run.rerun(current) then
     vim.notify("No script run yet", vim.log.levels.WARN, notify_opts)
   end
 end

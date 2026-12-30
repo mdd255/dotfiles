@@ -1,7 +1,6 @@
 -- Locating and reading the current project's package.json.
 
 local changes = require("config.utils.change")
-local history = require("config.features.package-json.history")
 
 local M = {}
 
@@ -111,18 +110,6 @@ local function dependencies(root, pkg)
   return items
 end
 
-local function run_cmd(pm, script, args)
-  if args ~= "" then
-    local s = vim.fn.shellescape(script)
-    local base = pm == "yarn" and ("yarn " .. s) or (pm .. " run " .. s)
-    -- pnpm and bun hand a literal "--" on to the script, npm needs it
-    local separator = (pm == "pnpm" or pm == "bun") and " " or " -- "
-    return { "sh", "-c", base .. separator .. args }
-  end
-
-  return pm == "yarn" and { "yarn", script } or { pm, "run", script }
-end
-
 local function mutate_cmd(pm, action, names)
   local map = {
     npm = { uninstall = { "npm", "uninstall" }, update = { "npm", "update" } },
@@ -131,10 +118,6 @@ local function mutate_cmd(pm, action, names)
     bun = { uninstall = { "bun", "remove" }, update = { "bun", "update" } },
   }
   return vim.list_extend(vim.deepcopy(map[pm][action]), names)
-end
-
-local function run_label(script, args)
-  return script .. (args ~= "" and (" -- " .. args) or "")
 end
 
 ---@class PkgProject
@@ -148,51 +131,13 @@ function Project:package()
   return read_json(self.root .. "/package.json")
 end
 
---- Script names, most recently run first.
+--- Script names, in name order.
 function Project:scripts()
   local pkg = self:package()
-  local items = {}
+  local names = vim.tbl_keys(pkg and pkg.scripts or {})
+  table.sort(names)
 
-  for name in pairs(pkg and pkg.scripts or {}) do
-    table.insert(items, { name = name })
-  end
-
-  history.sort_scripts(items, history.script_order(self.root))
-
-  return vim.tbl_map(function(i)
-    return i.name
-  end, items)
-end
-
-function Project:past_args(script)
-  return history.past_args(self.root, script)
-end
-
-local function start(project, script, args)
-  -- loaded here: it needs snacks, and this module is read on every FileType
-  local output = require("config.features.package-json.output")
-  local title = project.manager .. " run " .. script
-
-  output.run_with_output(project.root, run_cmd(project.manager, script, args), title, run_label(script, args))
-end
-
---- Run a script and remember that it ran.
-function Project:run(script, args)
-  history.record(self.root, script, args)
-  start(self, script, args)
-end
-
---- Run the last one again. False when nothing was run yet.
-function Project:rerun()
-  local script, args = history.last_run(self.root)
-
-  if not script then
-    return false
-  end
-
-  start(self, script, args)
-
-  return true
+  return names
 end
 
 function Project:dependencies()
