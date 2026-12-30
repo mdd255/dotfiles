@@ -264,7 +264,7 @@ local function show_pr_actions(pr_item)
   }
 
   repo.gh_query(cmd, { parse = pr_logic.unresolved_threads }, function(count)
-    local title, title_hl = pr_logic.title(pr, count or 0)
+    local title, title_hl = pr_logic.title(pr, count)
 
     -- reuse the preview already rendered by format_pr_items
     local items = {}

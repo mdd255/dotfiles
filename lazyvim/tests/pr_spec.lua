@@ -33,6 +33,13 @@ H.test("the action menu title counts unresolved threads", function()
   H.eq("DiagnosticError", hl)
 end)
 
+H.test("review threads that could not be read are unknown, not none", function()
+  H.eq(nil, pr_view.unresolved_threads("not json"))
+  H.eq(nil, pr_view.unresolved_threads('{"errors":[]}'))
+  local title = pr_view.title(record, nil)
+  assert(title:find("? unresolved", 1, true), title)
+end)
+
 H.test("a draft is muted", function()
   local _, hl = pr_view.title(vim.tbl_extend("force", record, { isDraft = true }), 0)
 

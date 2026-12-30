@@ -152,10 +152,10 @@ function M.row(pr)
 end
 
 --- Title of a PR's action menu, and its highlight.
----@param unresolved integer open review threads
+---@param unresolved integer? open review threads, nil when they could not be read
 function M.title(pr, unresolved)
   local _, _, merge_icon = icons(pr)
-  local unresolved_str = unresolved > 0 and (" · " .. unresolved .. " unresolved 󰅺") or ""
+  local unresolved_str = unresolved ~= 0 and (" · " .. (unresolved or "?") .. " unresolved 󰅺") or ""
   local title = string.format(" #%d · %s %s%s", pr.number, merge_icon, pr.mergeStateStatus or "?", unresolved_str)
   local hl = STATE_HLS[pr.mergeStateStatus or ""] or HL.info
 
@@ -233,13 +233,17 @@ M.items = format_pr_items
 
 ---Count the open, current review threads in a GraphQL `reviewThreads` response.
 ---@param json string
----@return integer
+---@return integer? nil when the response holds no threads to count
 function M.unresolved_threads(json)
   local ok, data = pcall(vim.json.decode, json or "")
   local nodes = ok and vim.tbl_get(data, "data", "repository", "pullRequest", "reviewThreads", "nodes")
+  if not nodes then
+    return nil
+  end
+
   local count = 0
 
-  for _, thread in ipairs(nodes or {}) do
+  for _, thread in ipairs(nodes) do
     if not thread.isResolved and not thread.isOutdated then
       count = count + 1
     end
