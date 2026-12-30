@@ -5,9 +5,8 @@ local pickers = require("config.utils.picker")
 local term_cmd = editor.term_cmd
 local HL = input.HL
 local custom_input = input.custom_input
-local docker_logic = require("config.features.docker.utils")
 local change = require("config.features.docker.change")
-local notify_opts = docker_logic.notify_opts
+local notify_opts = change.notify_opts
 local M = {}
 
 function M.docker_build()

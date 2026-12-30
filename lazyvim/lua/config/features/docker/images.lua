@@ -5,10 +5,9 @@ local forms = require("config.utils.form")
 local HL = input.HL
 local change = require("config.features.docker.change")
 local containers = require("config.features.docker.containers")
-local images = require("config.features.docker.resources").images
+local images = change.images
 local image = require("config.features.docker.image")
-local docker_logic = require("config.features.docker.utils")
-local notify_opts = docker_logic.notify_opts
+local notify_opts = change.notify_opts
 local M = {}
 
 local function run_detached(img)
