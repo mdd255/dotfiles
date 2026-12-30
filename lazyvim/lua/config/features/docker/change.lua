@@ -18,13 +18,7 @@ function M.actions(kind, reopen)
     reopen = reopen,
     notify = notify_opts,
     change = M.each,
-    terminal = function(argv, opts, stale)
-      if stale then
-        M.terminal(stale, argv)
-      else
-        require("config.utils.editor").term_cmd(argv, opts)
-      end
-    end,
+    stale = M.stale,
   }
 end
 

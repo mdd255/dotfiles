@@ -7,6 +7,7 @@
 -- Others have a `run(record)` of their own.
 local item_actions = require("config.utils.item_actions")
 local repository = require("config.features.git.repo")
+local changes = require("config.features.git.change")
 
 local M = {}
 
@@ -37,9 +38,21 @@ local function item_action(action)
 end
 
 -- no `reopen`: a PR or run list is left closed after a change, unlike a docker or package list
-local function domain(kind)
+local function domain(kind, record)
   return {
     kind = kind,
+    -- through the flow repo, so under the repo account
+    terminal = function(argv, opts, stale)
+      if stale then
+        opts = vim.tbl_extend("force", opts or {}, {
+          on_exit = function()
+            changes.stale(stale, record.root)
+          end,
+        })
+      end
+
+      record.repo.terminal(argv, opts)
+    end,
     change = function(stale, records, words)
       for _, record in ipairs(records) do
         local function send(answer)
@@ -82,7 +95,7 @@ function M.menu(kind, spec)
     })
 
     local function show(opts, preview)
-      item_actions.menu(actions, { ctx }, domain(kind), opts, preview)
+      item_actions.menu(actions, { ctx }, domain(kind, ctx), opts, preview)
     end
 
     return ctx, show

@@ -17,8 +17,10 @@
 --
 -- The domain says how things are done:
 --   change(kind, subjects, words)  run the commands, then drop what is stale
---   terminal(argv, opts?, kind?)   the same in a terminal; without a kind nothing goes stale
 --   kind?, reopen?, notify?
+--   cwd?                           where a terminal command runs, when not the current directory
+--   stale?(kind)                   drop what a terminal command of that kind has made stale
+--   terminal?(argv, opts?, kind?)  open terminals its own way instead
 local pickers = require("config.utils.picker")
 local input = require("config.utils.input")
 
@@ -84,6 +86,21 @@ local function answered(action)
     end
 end
 
+--- Without a kind nothing goes stale. A terminal command does not reopen.
+local function open_terminal(domain, argv, opts, kind)
+  local with = vim.tbl_extend("force", opts or {}, { cwd = domain.cwd })
+
+  if kind then
+    local stale = assert(domain.stale, "no `stale` for a terminal command of kind " .. kind)
+
+    with.on_exit = function()
+      stale(kind)
+    end
+  end
+
+  require("config.utils.editor").term_cmd(argv, with)
+end
+
 ---@param items any[] what is picked
 function M.perform(action, items, domain)
   if #items == 0 then
@@ -111,7 +128,13 @@ function M.perform(action, items, domain)
     local opts = type(action.terminal) == "table" and action.terminal or nil
 
     for _, subject in ipairs(subjects) do
-      domain.terminal(action.argv(subject), opts, action.kind)
+      local argv = action.argv(subject)
+
+      if domain.terminal then
+        domain.terminal(argv, opts, action.kind)
+      else
+        open_terminal(domain, argv, opts, action.kind)
+      end
     end
 
     return
