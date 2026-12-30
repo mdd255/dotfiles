@@ -113,6 +113,9 @@ end
 
 ---@return { track: string, slug: string, lang: string }? problem  nil for a file that is not a solution
 local function identify(root, path)
+  -- a buffer is named by the real path, so a symlinked root has to be followed
+  root = vim.uv.fs_realpath(root) or root
+
   if not vim.startswith(path, root .. "/") then
     return nil
   end
