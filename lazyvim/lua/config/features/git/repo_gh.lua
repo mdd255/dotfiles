@@ -7,7 +7,7 @@ local notify_opts = require("config.features.git.context").notify_opts
 
 local M = {}
 
---- A cached resource of the current repo, read under the repo account.
+--- A cached resource of a repo, the current one unless told otherwise, read under its account.
 ---@param spec table as for cache.resource; `repo`, `account` and `notify` are filled in.
 --- Listed records get a `root` field: the repo to act on them in.
 function M.resource(spec)
@@ -25,7 +25,7 @@ function M.resource(spec)
 
   local defaults = { notify = notify_opts, repo = true, account = true }
   local inner = cache.resource(vim.tbl_extend("force", vim.tbl_extend("keep", spec, defaults), { fetch = fetch }))
-  local R = { peek = inner.peek, drop = inner.drop }
+  local R = { drop = inner.drop }
 
   function R.get(callback, variant, root)
     root = root or cache.root()
@@ -97,11 +97,9 @@ function M.json(args, root, callback)
 end
 
 ---@param argv string[]
----@param root? string
+---@param root string
 ---@param opts table as for exec.exec_async
 function M.run(argv, root, opts)
-  root = root or cache.root()
-
   M.read(function()
     exec.exec_async(argv, vim.tbl_extend("force", opts, { cwd = root }))
   end, root)
@@ -109,19 +107,15 @@ end
 
 --- exec.query in the repo, under its account.
 function M.query(argv, root, opts, callback)
-  root = root or cache.root()
-
   M.read(function()
     exec.query(argv, vim.tbl_extend("force", opts, { cwd = root }), callback)
   end, root)
 end
 
 ---@param argv string[]
----@param root? string
+---@param root string
 ---@param opts? table as for editor.term_cmd
 function M.terminal(argv, root, opts)
-  root = root or cache.root()
-
   M.read(function()
     editor.term_cmd(argv, vim.tbl_extend("force", opts or {}, { cwd = root }))
   end, root)

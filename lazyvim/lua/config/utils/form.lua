@@ -15,8 +15,7 @@ end
 
 -- Single float form: one line per field (+ optional multi-line body).
 -- opts = {
---   title = " icon  Title ", submit_label = "create", width = 0.7 (fraction), notify_title = "...",
---   extra_height = 0 (extra rows below the fields, body-less forms),
+--   title = " icon  Title ", submit_label = "create", notify_title = "...",
 --   fields = { {
 --     key, label, icon, value, hint, required,
 --     items = list | function(cb, data) cb(list) end,  -- completion menu entries: "str" | { word, menu }
@@ -78,8 +77,8 @@ function M.form(opts)
   local text_off = 2 + (join_col - 1) + 3 -- gutter + label + " │ ": where field text starts in the window
 
   local ui = vim.api.nvim_list_uis()[1] or { width = 120, height = 40 }
-  local width = math.floor(ui.width * (opts.width or (has_body and 0.7 or 0.5)))
-  local height = has_body and math.floor(ui.height * 0.65) or (nf * 2 + (opts.extra_height or 0)) -- fields + separators + one empty line
+  local width = math.floor(ui.width * (has_body and 0.7 or 0.5))
+  local height = has_body and math.floor(ui.height * 0.65) or (nf * 2) -- fields + separators + one empty line
 
   local footer = {
     { " <C-CR>", "DiagnosticOk" },

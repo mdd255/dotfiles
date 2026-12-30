@@ -3,6 +3,8 @@
 --   gh.lua:        PR picker and PR actions
 --   actions.lua:   GitHub Actions (required directly, not merged here)
 --   change.lua:    what each kind of change makes stale
+--   repo.lua:      the flow repo; context.lua: what it reads about where Neovim is
+--   record_actions.lua: the menu of a listed record
 --   repo_gh.lua: reading and changing GitHub under the repo account
 --   account.lua, reviewers.lua, pr_create.lua: parts of the GitHub side
 --   prs.lua, runs.lua: cached lists; pr.lua, run.lua: how one record is shown
