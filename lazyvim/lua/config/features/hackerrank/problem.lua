@@ -7,11 +7,6 @@ local statement = require("config.features.hackerrank.statement")
 
 local M = {}
 
---- Which problem a buffer solves, or nil.
-function M.context(buf)
-  return solution.identify(hackerrank.config.root, vim.api.nvim_buf_get_name(buf))
-end
-
 local function fetch(slug, cb)
   api.model("GET", "/challenges/" .. slug, nil, "No such problem", function(model, err)
     if not model then
@@ -54,10 +49,7 @@ local function edit_solution(model, track, lang, command)
     return hackerrank.notify(("%s is not offered for this problem"):format(lang), vim.log.levels.WARN)
   end
 
-  local path = solution.path(hackerrank.config.root, track, model.slug, lang)
-
-  solution.open_or_create(path, solution.compose(model, lang))
-  vim.cmd[command](vim.fn.fnameescape(path))
+  vim.cmd[command](vim.fn.fnameescape(solution.ensure(track, model, lang)))
 
   return true
 end
@@ -108,7 +100,7 @@ end
 
 --- Picks another language for the solution in this window.
 function M.switch_language()
-  local context = M.context(0)
+  local context = solution.of(0)
 
   if not context then
     return hackerrank.notify("Not a HackerRank solution", vim.log.levels.WARN)

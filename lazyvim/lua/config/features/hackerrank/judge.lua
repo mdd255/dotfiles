@@ -32,9 +32,9 @@ end
 function M.send(kind, buf)
   buf = buf or vim.api.nvim_get_current_buf()
 
-  local context = require("config.features.hackerrank.problem").context(buf)
+  local problem = solution.of(buf)
 
-  if not context then
+  if not problem then
     return hackerrank.notify("Not a HackerRank solution", vim.log.levels.WARN)
   end
 
@@ -43,27 +43,18 @@ function M.send(kind, buf)
     return hackerrank.notify("A run or submission is already running", vim.log.levels.WARN)
   end
 
-  local saved, save_err = pcall(vim.api.nvim_buf_call, buf, function()
-    vim.cmd("silent update")
-  end)
+  local request, why = solution.read(buf)
 
-  if not saved then
-    return hackerrank.report("Could not save: " .. tostring(save_err))
+  if not request then
+    return hackerrank.report(why)
   end
 
-  local text = table.concat(vim.api.nvim_buf_get_lines(buf, 0, -1, false), "\n")
-  local code, marker_err = solution.extract(text, context.lang)
+  show({ (kind == "run" and "Running " or "Submitting ") .. request.slug .. "..." })
 
-  if not code then
-    return hackerrank.report(marker_err)
-  end
-
-  show({ (kind == "run" and "Running " or "Submitting ") .. context.slug .. "..." })
-
-  submission.send(kind, context.slug, context.lang, code, function(err, lines)
+  submission.send(kind, request.slug, request.lang, request.code, function(err, lines)
     if err then
       hackerrank.report(err)
-      show({ context.slug .. ": no result" })
+      show({ request.slug .. ": no result" })
     else
       show(lines)
     end
