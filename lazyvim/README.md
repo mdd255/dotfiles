@@ -77,8 +77,8 @@ t<key>                 # LSP commands (localleader is 't')
 - **Helpers to reuse** (require the module under `config/utils` that owns them):
   - `keymap.map` / `keymap.unmap` for keymaps (defaults: modes `n`+`x`, silent, noremap);
     `keymap.feed`, `keymap.typed_count` for handing keys on.
-  - `exec.run(cmd, opts, cb)` for `vim.system` with a scheduled callback; `exec.exec_async`,
-    `exec.system_async` for notifying commands.
+  - `exec.run(cmd, opts, cb)` for `vim.system` with a scheduled callback; `exec.query` for reading output,
+    `exec.exec_async` for notifying commands.
   - `editor.term_cmd(argv, opts)` to run a command in a terminal tab; arguments need no quoting.
   - `picker.menu_picker`, `picker.action_menu(actions, ctx, handler, opts)` for pickers.
   - `form.form` for multi-field forms.
