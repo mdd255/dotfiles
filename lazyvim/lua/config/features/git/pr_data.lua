@@ -1,8 +1,64 @@
--- Pull request data (as returned by `gh pr list --json`) to picker items and preview.
+-- Pull requests: the cached list, one per repo and filter, the review threads of one, and how a PR
+-- is shown. What is fetched and what is read of it are side by side here.
+local repo_gh = require("config.features.git.repo_gh")
 local HL = require("config.utils.input").HL
 local text_utils = require("config.utils.text")
 
-local M = {}
+local PR_TTL_MS = 5 * 60 * 1000 -- 5m
+
+local FIELDS = {
+  "number",
+  "title",
+  "author",
+  "headRefName",
+  "baseRefName",
+  "isDraft",
+  "createdAt",
+  "updatedAt",
+  "reviewDecision",
+  "labels",
+  "url",
+  "body",
+  "additions",
+  "deletions",
+  "changedFiles",
+  "mergeable",
+  "mergeStateStatus",
+  "reviews",
+  "reviewRequests",
+  "comments",
+}
+
+local function fetch(callback, root, filter)
+  local args = { "pr", "list", "--limit", "50", "--json", table.concat(FIELDS, ",") }
+
+  if filter.search and filter.search ~= "" then
+    vim.list_extend(args, { "--search", filter.search })
+  end
+
+  if filter.state then
+    vim.list_extend(args, { "--state", filter.state })
+  end
+
+  repo_gh.json(args, root, callback)
+end
+
+local M = repo_gh.resource({
+  name = "gh.prs",
+  label = "PRs",
+  ttl = PR_TTL_MS,
+  key = function(filter)
+    return filter.search
+  end,
+  fetch = fetch,
+})
+
+M.FIELDS = FIELDS
+
+-- `gh pr list` has no review threads; only the GraphQL API does
+local THREADS_QUERY = "query($owner: String!, $name: String!, $number: Int!) {"
+  .. " repository(owner: $owner, name: $name) { pullRequest(number: $number) {"
+  .. " reviewThreads(first: 100) { nodes { isResolved isOutdated } } } } }"
 
 local MERGE_STATE_ICONS = {
   CLEAN = "",
@@ -228,13 +284,10 @@ local function format_pr_items(prs)
   return items
 end
 
-M.count_approvals = count_approvals
 M.items = format_pr_items
 
----Count the open, current review threads in a GraphQL `reviewThreads` response.
----@param json string
----@return integer? nil when the response holds no threads to count
-function M.unresolved_threads(json)
+-- the open, current review threads in a GraphQL `reviewThreads` response, nil when it holds none to count
+local function count_unresolved(json)
   local ok, data = pcall(vim.json.decode, json or "")
   local nodes = ok and vim.tbl_get(data, "data", "repository", "pullRequest", "reviewThreads", "nodes")
   if not nodes then
@@ -250,6 +303,27 @@ function M.unresolved_threads(json)
   end
 
   return count
+end
+
+--- How many review threads of PR `number` are open.
+---@param repo table the flow repo it was listed from
+---@param callback fun(count: integer?) nil when they could not be read
+function M.unresolved(repo, number, callback)
+  local cmd = {
+    "gh",
+    "api",
+    "graphql",
+    "-f",
+    "query=" .. THREADS_QUERY,
+    "-F",
+    "owner={owner}",
+    "-F",
+    "name={repo}",
+    "-F",
+    "number=" .. number,
+  }
+
+  repo.gh_query(cmd, { parse = count_unresolved }, callback)
 end
 
 return M

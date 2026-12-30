@@ -1,14 +1,11 @@
--- The actions of a listed record (a PR, a run), bound to the flow repo it was listed from. One that changes something is described as data:
+-- The actions of a listed record (a PR, a run), bound to the flow repo it was listed from. One that
+-- changes something is described as data, as in config/utils/item_actions.lua, with:
 --   argv(record, answer)  the command
---   ask?(record, reply)   what to ask for first; no answer, or an empty one, cancels
---   allow_empty?          an empty answer is one, such as clearing a body
 --   confirm?              prompt for a dangerous one, `%s` is the record's label
 --   info?, success        notifications, followed by the record's label
 --   failed                notification, followed by the error
---   kind?                 what it makes stale, when not the list's kind (see change.lua)
---   reads_github?         its command leaves GitHub as it was, as `gh pr checkout` does
 -- Others have a `run(record)` of their own.
-local pickers = require("config.utils.picker")
+local item_actions = require("config.utils.item_actions")
 local repository = require("config.features.git.repo")
 
 local M = {}
@@ -18,34 +15,55 @@ function M.repo(record)
   return repository.at(record.root)
 end
 
---- Give every described action its `run`.
-local function describe(kind, actions)
-  for _, action in ipairs(actions) do
-    if action.argv then
-      action.run = function(record)
+--- The item action of a described one: the record's label completes what it says.
+local function item_action(action)
+  local function labelled(text, after)
+    return text and function(record)
+      return text .. record.label .. (after or "")
+    end
+  end
+
+  return vim.tbl_extend("force", action, {
+    takes = "one",
+    confirm = action.confirm and function(records)
+      return action.confirm:format(records[1].label)
+    end,
+    info = labelled(action.info, "..."),
+    success = labelled(action.success),
+    failed = action.failed and function()
+      return action.failed
+    end,
+  })
+end
+
+-- no `reopen`: a PR or run list is left closed after a change, unlike a docker or package list
+local function domain(kind)
+  return {
+    kind = kind,
+    change = function(stale, records, words)
+      for _, record in ipairs(records) do
         local function send(answer)
-          record.repo.change(action.kind or kind, action.argv(record, answer), {
-            confirm = action.confirm and action.confirm:format(record.label),
-            info_label = action.info and (action.info .. record.label .. "..."),
-            success_label = action.success .. record.label,
-            failed_label = action.failed,
-            reads_github = action.reads_github,
+          record.repo.change(stale, words.command(record, answer), {
+            confirm = words.confirm and words.confirm(),
+            info_label = words.info and words.info(record),
+            success_label = words.success(record),
+            failed_label = words.failed(record),
+            reads_github = words.reads_github,
           })
         end
 
-        if not action.ask then
+        if not words.ask then
           send()
-          return
+        else
+          words.ask(record, function(answer)
+            if answer ~= nil then
+              send(answer)
+            end
+          end)
         end
-
-        action.ask(record, function(answer)
-          if answer and (answer ~= "" or action.allow_empty) then
-            send(answer)
-          end
-        end)
       end
-    end
-  end
+    end,
+  }
 end
 
 ---@param kind "remote"|"runs" what a change of these records makes stale
@@ -53,7 +71,7 @@ end
 ---@return fun(record: table): table, fun(opts: table, preview?: table) bind returns what the actions get,
 --- which is the record with its `repo`, `id` and `label`, and what opens their menu
 function M.menu(kind, spec)
-  describe(kind, spec.actions)
+  local actions = vim.tbl_map(item_action, spec.actions)
 
   return function(record)
     local id = tostring(spec.id(record))
@@ -64,11 +82,7 @@ function M.menu(kind, spec)
     })
 
     local function show(opts, preview)
-      local items = vim.tbl_map(function(action)
-        return { text = action.text, hl = action.hl, run = action.run, preview = preview }
-      end, spec.actions)
-
-      pickers.action_menu(items, ctx, nil, opts)
+      item_actions.menu(actions, { ctx }, domain(kind), opts, preview)
     end
 
     return ctx, show

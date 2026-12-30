@@ -2,6 +2,9 @@ local logo = require("config.logo")
 local layout = require("config.utils.layout")
 local keymap = require("config.utils.keymap")
 
+-- what neither the file picker nor grep looks into
+local not_searched = { "node_modules", ".git", "package-lock.json", "yarn.lock", "dist", "build" }
+
 -- resolved on every picker open, so sizes follow the current UI dimensions
 local function custom_layout(opts)
   return function()
@@ -199,15 +202,7 @@ return {
           }),
           hidden = true,
           ignored = true,
-          exclude = {
-            "node_modules",
-            ".git",
-            ".turbo",
-            "package-lock.json",
-            "yarn.lock",
-            "dist",
-            "build",
-          },
+          exclude = vim.list_extend({ ".turbo" }, not_searched),
         },
         recent = {
           format = "recent_file",
@@ -234,14 +229,7 @@ return {
         grep = {
           hidden = true,
           ignored = true,
-          exclude = {
-            "node_modules",
-            ".git",
-            "package-lock.json",
-            "yarn.lock",
-            "dist",
-            "build",
-          },
+          exclude = not_searched,
           layout = custom_layout({
             title = " Search",
             preview = true,
@@ -344,9 +332,8 @@ return {
           return { { text, hl = "desc" }, { " " .. ("_"):rep(fill), hl = "NonText" } }
         end,
         file = function(item, ctx)
-          local name = vim.fn.fnamemodify(item.file, ":t")
-
           if item.icon == "directory" then
+            local name = vim.fn.fnamemodify(item.file, ":t")
             -- "<name>____<key>": fill the gap up to the right-aligned key
             local width = ctx.width or 0
 
@@ -358,18 +345,7 @@ return {
             return { { name, hl = "file" }, { " " .. ("_"):rep(fill), hl = "NonText" } }
           end
 
-          local root = Snacks.git.get_root(item.file)
-          local project = root and vim.fn.fnamemodify(root, ":t") or nil
-
-          local strwidth = vim.api.nvim_strwidth
-          local tail = require("config.utils.text").tail
-
-          if ctx.width and project and strwidth(project) + 1 + strwidth(name) > ctx.width then
-            local avail = ctx.width - strwidth(project) - 2
-            name = avail > 1 and tail(name, avail) or name
-          elseif ctx.width then
-            name = tail(name, ctx.width)
-          end
+          local project, name = require("config.utils.file_label").parts(item.file, ctx.width)
 
           return project and { { project .. "/", hl = "dir" }, { name, hl = "file" } } or { { name, hl = "file" } }
         end,
@@ -393,9 +369,7 @@ return {
 
     Snacks.picker.format.recent_file = function(item, picker)
       local ret = {}
-      local name = vim.fn.fnamemodify(item.file, ":t")
-      local root = Snacks.git.get_root(item.file)
-      local project = root and vim.fn.fnamemodify(root, ":t")
+      local project, name = require("config.utils.file_label").parts(item.file)
 
       if picker.opts.icons.files.enabled ~= false then
         local icon, hl = Snacks.util.icon(name, "file", { fallback = picker.opts.icons.files })

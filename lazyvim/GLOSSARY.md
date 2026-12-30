@@ -4,6 +4,8 @@
 
 **Mutation**: a change that also reopens a picker. Terminal commands and one-off commands are not mutations: they are changes that only drop.
 
+**Item action**: something that can be done with the items picked from a list. It takes each of them, only one, or all together, and what it changes is stale afterwards, even when it runs in a terminal.
+
 **Resource list**: a picker over loaded items (a cached resource or any other source), with filters, refresh and its own keys, that a change to its items can reopen: confirming a choice hands on the way to reopen it. Over a repo's data, it stays in the flow repo it was opened in until it is opened anew.
 
 **Repo account**: the GitHub login that matches the repo's git user name, under which GitHub data is read and changed. When it cannot be used, reads go ahead with a warning and changes made to GitHub through `gh` are refused.

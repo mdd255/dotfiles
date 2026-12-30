@@ -1,8 +1,48 @@
--- Workflow run data (as returned by `gh run list --json`) to picker items, rows and preview.
+-- Workflow runs: the cached list, one per repo and filter, and how a run is shown. What is fetched
+-- and what is read of it are side by side here.
+local repo_gh = require("config.features.git.repo_gh")
 local HL = require("config.utils.input").HL
 local text_utils = require("config.utils.text")
 
-local M = {}
+local RUNS_TTL_MS = 5 * 60 * 1000 -- 5m
+
+local FIELDS = {
+  "databaseId",
+  "displayTitle",
+  "headBranch",
+  "status",
+  "conclusion",
+  "workflowName",
+  "event",
+  "createdAt",
+  "updatedAt",
+  "number",
+  "headSha",
+  "startedAt",
+  "url",
+}
+
+local function fetch(callback, root, filter)
+  local args = { "run", "list", "--limit", "30", "--json", table.concat(FIELDS, ",") }
+
+  if filter.status then
+    vim.list_extend(args, { "--status", filter.status })
+  end
+
+  repo_gh.json(args, root, callback)
+end
+
+local M = repo_gh.resource({
+  name = "gh.runs",
+  label = "runs",
+  ttl = RUNS_TTL_MS,
+  key = function(filter)
+    return filter.status or "recent"
+  end,
+  fetch = fetch,
+})
+
+M.FIELDS = FIELDS
 
 local CONCLUSION_HLS = {
   success = HL.ok,

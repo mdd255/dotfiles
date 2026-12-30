@@ -1,8 +1,8 @@
+-- The workflow run picker, what can be done with a run, and dispatching a workflow.
 local input = require("config.utils.input")
 local pickers = require("config.utils.picker")
 local repo_gh = require("config.features.git.repo_gh")
-local runs = require("config.features.git.runs")
-local run_view = require("config.features.git.run")
+local run_data = require("config.features.git.run_data")
 local record_actions = require("config.features.git.record_actions")
 local HL = input.HL
 local custom_input = input.custom_input
@@ -144,13 +144,13 @@ local run_menu = record_actions.menu("runs", {
 local open_actions_picker = pickers.resource_list({
   name = "runs",
   notify = notify_opts,
-  source = pickers.cached(runs),
+  source = pickers.cached(run_data),
   filters = RUN_FILTERS,
   title = "  Actions",
   layout = { fullscreen = true, preview = true, preview_ratio = 0.4 },
-  items = run_view.items,
+  items = run_data.items,
   format = function(item, _)
-    return run_view.row(item._run)
+    return run_data.row(item._run)
   end,
   on_confirm = function(item)
     local _, show = run_menu(item._run)

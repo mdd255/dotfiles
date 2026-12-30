@@ -1,3 +1,4 @@
+local item_actions = require("config.utils.item_actions")
 local pickers = require("config.utils.picker")
 
 local project = require("config.features.package-json.project")
@@ -37,33 +38,38 @@ local function package_preview(p)
   }, "\n")
 end
 
-local PACKAGE_ACTIONS = {
-  { text = "󰊯 open on npm", key = "npm" },
-  { text = "󰚰 update", key = "update" },
-  { text = " uninstall", key = "uninstall" },
-  { text = " homepage", key = "homepage" },
-}
+--- What can be done with picked packages of `current`, see config/utils/item_actions.lua.
+local function package_actions(current)
+  local function change(action)
+    return function(packages, reopen)
+      local names = vim.tbl_map(function(p)
+        return p.name
+      end, packages)
 
-local function run_package_action(action_key, packages, current, reopen)
-  if action_key == "npm" then
-    for _, p in ipairs(packages) do
-      open_url("https://www.npmjs.com/package/" .. p.name)
+      current:change(action, names, reopen)
     end
-  elseif action_key == "homepage" then
-    for _, p in ipairs(packages) do
-      if p.homepage then
-        open_url((p.homepage:gsub("^git%+", ""):gsub("%.git$", "")))
-      else
-        vim.notify("No homepage for " .. p.name, vim.log.levels.WARN, notify_opts)
-      end
-    end
-  elseif action_key == "uninstall" or action_key == "update" then
-    local names = vim.tbl_map(function(p)
-      return p.name
-    end, packages)
-
-    current:change(action_key, names, reopen)
   end
+
+  return {
+    {
+      text = "󰊯 open on npm",
+      run = function(p)
+        open_url("https://www.npmjs.com/package/" .. p.name)
+      end,
+    },
+    { text = "󰚰 update", takes = "all", run = change("update") },
+    { text = " uninstall", takes = "all", run = change("uninstall") },
+    {
+      text = " homepage",
+      run = function(p)
+        if p.homepage then
+          open_url((p.homepage:gsub("^git%+", ""):gsub("%.git$", "")))
+        else
+          vim.notify("No homepage for " .. p.name, vim.log.levels.WARN, notify_opts)
+        end
+      end,
+    },
+  }
 end
 
 --- The dependencies as rows, or nil with the reason already said.
@@ -102,8 +108,7 @@ local function packages_list(current)
           on_fail()
         end
       end,
-      -- read from disk on every load: nothing to forget
-      refresh = function() end,
+      rereads = true, -- from disk
     },
     title = function(items)
       return { { string.format(" Packages · %s · %d deps", current.manager, #items), "DiagnosticInfo" } }
@@ -120,9 +125,7 @@ local function packages_list(current)
       }
     end,
     on_confirm = function(selected, reopen)
-      pickers.action_menu(PACKAGE_ACTIONS, selected, function(key, packages)
-        run_package_action(key, packages, current, reopen)
-      end)
+      item_actions.menu(package_actions(current), selected, { reopen = reopen, notify = notify_opts })
     end,
   })
 end

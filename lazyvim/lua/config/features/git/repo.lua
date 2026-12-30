@@ -2,10 +2,11 @@
 -- is by then.
 local cache = require("config.cache")
 local exec = require("config.utils.exec")
+local editor = require("config.utils.editor")
+local account = require("config.features.git.account")
 local branches = require("config.features.git.branches")
 local change = require("config.features.git.change")
 local context = require("config.features.git.context")
-local repo_gh = require("config.features.git.repo_gh")
 local item_source = require("config.utils.item_source")
 local reviewers = require("config.features.git.reviewers")
 
@@ -64,27 +65,39 @@ function M.at(root, dir)
   end
 
   --- Run a gh command that reads, under the repo account.
+  ---@param argv string[]
+  ---@param opts table as for exec.exec_async
   function R.run(argv, opts)
-    repo_gh.run(argv, root, opts)
+    account.for_read(root, function()
+      exec.exec_async(argv, vim.tbl_extend("force", opts, { cwd = root }))
+    end)
   end
 
   --- The same, in a terminal.
+  ---@param argv string[]
+  ---@param opts? table as for editor.term_cmd
   function R.terminal(argv, opts)
-    repo_gh.terminal(argv, root, opts)
+    account.for_read(root, function()
+      editor.term_cmd(argv, vim.tbl_extend("force", opts or {}, { cwd = root }))
+    end)
   end
 
-  --- repo_gh.query in the repo.
+  --- The same, as exec.query.
   function R.gh_query(argv, opts, callback)
-    repo_gh.query(argv, root, opts, callback)
+    account.for_read(root, function()
+      exec.query(argv, vim.tbl_extend("force", opts, { cwd = root }), callback)
+    end)
   end
 
   function R.diff(range)
     vim.cmd("DiffviewOpen -C" .. vim.fn.fnameescape(root) .. " " .. range)
   end
 
-  --- Run `action`, which changes GitHub, under the repo account.
+  --- Run `action`, which changes GitHub, under the repo account. It is refused under another one.
+  ---@param action fun()
+  ---@param on_refused? fun()
   function R.ensure(action, on_refused)
-    repo_gh.ensure(action, root, on_refused)
+    account.for_write(root, action, on_refused)
   end
 
   return R

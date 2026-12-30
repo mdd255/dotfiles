@@ -48,10 +48,30 @@ local PARSERS = {
 
     return data
   end,
+  -- one JSON value per line, as `docker --format '{{json .}}'` prints
+  json_lines = function(out)
+    local values, skipped = {}, 0
+
+    for line in out:gmatch("[^\r\n]+") do
+      local ok, value = pcall(vim.json.decode, line)
+
+      if ok and value then
+        values[#values + 1] = value
+      else
+        skipped = skipped + 1
+      end
+    end
+
+    if skipped > 0 then
+      vim.notify(skipped .. " malformed JSON line(s) skipped", vim.log.levels.DEBUG, { title = "json_lines" })
+    end
+
+    return values
+  end,
 }
 
 ---@class QueryOpts
----@field parse? "text"|"lines"|"json"|fun(stdout: string): any, string? default "text", which is trimmed
+---@field parse? "text"|"lines"|"json"|"json_lines"|fun(stdout: string): any, string? default "text", which is trimmed
 ---@field cwd? string
 ---@field stdin? string
 

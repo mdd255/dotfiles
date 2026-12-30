@@ -1,7 +1,7 @@
 ---@diagnostic disable: undefined-global
 local map = require("config.utils.keymap").map
 local git = require("config.features.git")
-local gh_actions = require("config.features.git.actions")
+local gh_actions = require("config.features.git.run_picker")
 
 map({
   -- Github

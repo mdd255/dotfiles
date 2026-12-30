@@ -70,10 +70,8 @@ function M.select(title, callback, root)
       format = function(item, _)
         return { { item.text, "Function" } }
       end,
-      layout = {
-        title = { { title or "  Select reviewers ", "Function" } },
-        width = 0.3,
-      },
+      title = { { title or "  Select reviewers ", "Function" } },
+      width = 0.3,
       multi = true,
     })
   end

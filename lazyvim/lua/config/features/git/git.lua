@@ -492,7 +492,7 @@ function M.git_log()
 
   get_recent_commits(repo, 50, function(commits)
     pickers.menu_picker(commits, function(item)
-      pickers.action_menu(COMMIT_ACTIONS, { repo = repo, hash = item._hash }, nil, {
+      pickers.action_menu(COMMIT_ACTIONS, { repo = repo, hash = item._hash }, {
         title = "  Commit " .. item._hash,
         height = 0.4,
       })

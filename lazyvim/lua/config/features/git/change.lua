@@ -1,9 +1,9 @@
 -- Changes made from the git and GitHub pickers go through here: the kind says what each makes stale.
 local changes = require("config.utils.change")
 local context = require("config.features.git.context")
-local repo_gh = require("config.features.git.repo_gh")
-local prs = require("config.features.git.prs")
-local runs = require("config.features.git.runs")
+local account = require("config.features.git.account")
+local prs = require("config.features.git.pr_data")
+local runs = require("config.features.git.run_data")
 
 -- "remote": what GitHub shows has changed, which also starts workflows. "runs": only workflow runs.
 -- "local": only the checkout, the index, the tree or local history
@@ -29,9 +29,18 @@ local function run(_, kind, cmd, words, root)
 
   local with = vim.tbl_extend("keep", words, { cwd = root })
 
-  repo_gh.under_account(cmd, words.reads_github == true, root, function()
+  local function go()
     core.run(kind, cmd, with, root)
-  end, words.on_failure)
+  end
+
+  -- git has its own credentials: only what runs through gh depends on the gh account
+  if cmd[1] ~= "gh" then
+    go()
+  elseif words.reads_github then
+    account.for_read(root, go)
+  else
+    account.for_write(root, go, words.on_failure)
+  end
 end
 
 return setmetatable(M, { __call = run })

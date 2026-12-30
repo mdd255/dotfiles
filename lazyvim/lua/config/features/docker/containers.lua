@@ -1,7 +1,6 @@
-local editor = require("config.utils.editor")
+local item_actions = require("config.utils.item_actions")
 local pickers = require("config.utils.picker")
 local input = require("config.utils.input")
-local term_cmd = editor.term_cmd
 local HL = input.HL
 local custom_input = input.custom_input
 local change = require("config.features.docker.change")
@@ -17,15 +16,10 @@ local CONTAINER_FILTERS = {
   { name = "Stopped", args = { "-a", "--filter", "status=exited" } },
 }
 
-local function apply(command, ctx)
-  change.each("containers", ctx.picked, vim.tbl_extend("error", command, { reopen = ctx.reopen }))
-end
-
--- one `docker <args> <id>` per selected container, reopening the picker once all are done
-local function container_command(name, args, verb, past, confirm)
-  local command = {
-    confirm = confirm,
-    command = function(c)
+--- `docker <args> <id>` per picked container.
+local function container_command(entry, name, args, verb, past)
+  return vim.tbl_extend("error", entry, {
+    argv = function(c)
       local cmd = vim.list_extend({ "docker" }, args)
       table.insert(cmd, c.ID)
       return cmd
@@ -39,114 +33,95 @@ local function container_command(name, args, verb, past, confirm)
     failed = function(c)
       return "Failed to " .. name .. " " .. c.Names .. ": "
     end,
-  }
-
-  return function(ctx)
-    apply(command, ctx)
-  end
+  })
 end
 
-local rename = {
-  ask = function(c, reply)
-    local function skip()
-      reply(nil)
-    end
+local function names(containers)
+  return vim.tbl_map(function(c)
+    return c.Names
+  end, containers)
+end
 
-    custom_input("  Rename " .. c.Names .. ":", { default = c.Names, on_cancel = skip }, function(new_name)
-      if not new_name or new_name == "" or new_name == c.Names then
-        skip()
-        return
-      end
-
-      reply(new_name)
-    end)
-  end,
-  command = function(c, new_name)
-    return { "docker", "rename", c.Names, new_name }
-  end,
-  success = function(c, new_name)
-    return "Renamed " .. c.Names .. " → " .. new_name
-  end,
-  failed = function()
-    return "Failed to rename: "
-  end,
-}
-
+--- See config/utils/item_actions.lua for what an action is.
 local CONTAINER_ACTIONS = {
   {
-    text = " exec",
+    text = " exec",
     hl = HL.ok,
-    run = function(ctx)
-      local containers = ctx.picked
-      for _, c in ipairs(containers) do
-        term_cmd({ "docker", "exec", "-it", c.Names, "sh" })
-      end
+    terminal = true,
+    argv = function(c)
+      return { "docker", "exec", "-it", c.Names, "sh" }
     end,
   },
   {
     text = "󰦪 view logs",
     hl = HL.info,
-    run = function(ctx)
-      local containers = ctx.picked
-      for _, c in ipairs(containers) do
-        term_cmd({ "docker", "logs", "-f", "--tail=100", c.Names })
-      end
+    terminal = true,
+    argv = function(c)
+      return { "docker", "logs", "-f", "--tail=100", c.Names }
     end,
   },
   {
-    text = " stats",
+    text = " stats",
     hl = HL.info,
-    run = function(ctx)
-      local containers = ctx.picked
-      local names = vim.tbl_map(function(c)
-        return c.Names
-      end, containers)
-
-      term_cmd(vim.list_extend({ "docker", "stats" }, names))
+    takes = "all",
+    terminal = true,
+    argv = function(containers)
+      return vim.list_extend({ "docker", "stats" }, names(containers))
     end,
   },
-  { text = " stop", hl = HL.warn, run = container_command("stop", { "stop" }, "Stopping", "Stopped") },
-  { text = " start", hl = HL.ok, run = container_command("start", { "start" }, "Starting", "Started") },
-  {
-    text = " restart",
-    hl = HL.warn,
-    run = container_command("restart", { "restart" }, "Restarting", "Restarted"),
-  },
-  { text = "󰏤 pause", hl = HL.warn, run = container_command("pause", { "pause" }, "Pausing", "Paused") },
-  { text = " unpause", hl = HL.ok, run = container_command("unpause", { "unpause" }, "Unpausing", "Unpaused") },
-  {
-    text = " remove",
+  container_command({ text = " stop", hl = HL.warn }, "stop", { "stop" }, "Stopping", "Stopped"),
+  container_command({ text = " start", hl = HL.ok }, "start", { "start" }, "Starting", "Started"),
+  container_command({ text = " restart", hl = HL.warn }, "restart", { "restart" }, "Restarting", "Restarted"),
+  container_command({ text = "󰏤 pause", hl = HL.warn }, "pause", { "pause" }, "Pausing", "Paused"),
+  container_command({ text = " unpause", hl = HL.ok }, "unpause", { "unpause" }, "Unpausing", "Unpaused"),
+  container_command({
+    text = " remove",
     hl = HL.err,
-    run = container_command("remove", { "rm", "-f" }, "Removing", "Removed", function(containers)
+    confirm = function(containers)
       return " 󰧧 Remove " .. #containers .. " container(s)?"
-    end),
-  },
+    end,
+  }, "remove", { "rm", "-f" }, "Removing", "Removed"),
   {
     text = "✏ rename",
     hl = HL.ident,
-    run = function(ctx)
-      apply(rename, ctx)
-    end,
-  },
-  {
-    text = " inspect",
-    hl = HL.info,
-    run = function(ctx)
-      local containers = ctx.picked
-      for _, c in ipairs(containers) do
-        term_cmd({ "docker", "inspect", c.Names }, { pager = "less" })
+    ask = function(c, reply)
+      local function skip()
+        reply(nil)
       end
+
+      custom_input("  Rename " .. c.Names .. ":", { default = c.Names, on_cancel = skip }, function(new_name)
+        if new_name == c.Names then
+          skip()
+          return
+        end
+
+        reply(new_name)
+      end)
+    end,
+    argv = function(c, new_name)
+      return { "docker", "rename", c.Names, new_name }
+    end,
+    success = function(c, new_name)
+      return "Renamed " .. c.Names .. " → " .. new_name
+    end,
+    failed = function()
+      return "Failed to rename: "
     end,
   },
   {
-    text = " copy name",
+    text = " inspect",
     hl = HL.info,
-    run = function(ctx)
-      local containers = ctx.picked
-      local names = vim.tbl_map(function(c)
-        return c.Names
-      end, containers)
-      local joined = table.concat(names, "\n")
+    terminal = { pager = "less" },
+    argv = function(c)
+      return { "docker", "inspect", c.Names }
+    end,
+  },
+  {
+    text = " copy name",
+    hl = HL.info,
+    takes = "all",
+    run = function(containers)
+      local joined = table.concat(names(containers), "\n")
       vim.fn.setreg("+", joined)
       vim.notify("Copied: " .. joined, vim.log.levels.INFO, notify_opts)
     end,
@@ -166,7 +141,7 @@ M.docker_containers = pickers.resource_list({
   end,
   format = container.format,
   on_confirm = function(selected, reopen)
-    pickers.action_menu(CONTAINER_ACTIONS, { picked = selected, reopen = reopen }, nil, { height = 0.5 })
+    item_actions.menu(CONTAINER_ACTIONS, selected, change.actions("containers", reopen), { height = 0.5 })
   end,
 })
 

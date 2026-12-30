@@ -4,28 +4,7 @@ local cache = require("config.cache")
 
 local M = {}
 
-function M.parse_json_lines(stdout)
-  local out = {}
-  local skipped = 0
-
-  for line in (stdout or ""):gmatch("[^\r\n]+") do
-    local ok, data = pcall(vim.json.decode, line)
-
-    if ok and data then
-      out[#out + 1] = data
-    else
-      skipped = skipped + 1
-    end
-  end
-
-  if skipped > 0 then
-    vim.notify(skipped .. " malformed JSON line(s) skipped", vim.log.levels.DEBUG, { title = "parse_json_lines" })
-  end
-
-  return out
-end
-
-function M.picker_selection(picker)
+local function picker_selection(picker)
   local selected = picker:selected()
 
   if #selected == 0 then
@@ -69,14 +48,15 @@ local function multi_select(pick, on_choice)
   })
 
   pick.confirm = function(picker)
-    local selected = M.picker_selection(picker)
+    local selected = picker_selection(picker)
     close_then(picker, on_choice, #selected > 0 and selected or nil)
   end
 
   return pick
 end
 
---- `opts.multi` hands `on_confirm` a list; `opts.layout` replaces the menu layout as is.
+--- `opts.multi` hands `on_confirm` a list. The size is stated by `title`, `width`, `height`,
+--- `show_preview`, `preview_ratio` and `fullscreen`; `preview` is the previewer.
 function M.menu_picker(items, on_confirm, opts)
   opts = opts or {}
 
@@ -95,7 +75,7 @@ function M.menu_picker(items, on_confirm, opts)
     actions = opts.actions,
     win = opts.win,
 
-    layout = layout.custom_layout(opts.layout or {
+    layout = layout.custom_layout({
       title = opts.title or "󱇬 Picker",
       width = opts.width or 0.3,
       height = opts.height or 0.4,
@@ -110,21 +90,12 @@ function M.menu_picker(items, on_confirm, opts)
   require("snacks").picker.pick(opts.multi and multi_select(pick, on_confirm) or pick)
 end
 
---- Menu of actions. An item with `run` handles itself; otherwise its `key` goes to
---- `handler`, either fun(key, ctx) or a table { [key] = fun(ctx) }.
----@param actions table[]
----@param ctx any
----@param handler? fun(key: string, ctx: any)|table<string, fun(ctx: any)>
+--- Menu of actions: the chosen one is run with `ctx`.
+---@param actions { text: string, run: fun(ctx: any) }[]
 ---@param opts? table  menu_picker opts
-function M.action_menu(actions, ctx, handler, opts)
+function M.action_menu(actions, ctx, opts)
   M.menu_picker(actions, function(item)
-    if item.run then
-      item.run(ctx)
-    elseif type(handler) == "function" then
-      handler(item.key, ctx)
-    elseif handler[item.key] then
-      handler[item.key](ctx)
-    end
+    item.run(ctx)
   end, opts)
 end
 
@@ -133,7 +104,9 @@ end
 --- A source with `bind` is bound afresh each time the list is opened, and the result is what is used.
 ---@class ResourceSource
 ---@field load fun(filter?: table, on_data: fun(data: any), on_fail: fun())
----@field refresh? fun() forget what was loaded; without it the list has no refresh key
+---@field refresh? fun() forget what was loaded, before loading it again
+---@field rereads? boolean `load` reads afresh each time, so there is nothing to forget
+--- A source with neither has no refresh key.
 
 ---@class ResourceListSpec
 ---@field name string plural noun used in messages
@@ -218,10 +191,12 @@ function M.resource_list(spec)
         end
       end
 
-      if source.refresh then
+      if source.refresh or source.rereads then
         input_keys["<C-k>"] = { "refresh", mode = { "i", "n" }, desc = "Refresh " .. spec.name }
         actions.refresh = function(picker)
-          source.refresh()
+          if source.refresh then
+            source.refresh()
+          end
 
           load(function(new_data)
             if picker.closed then

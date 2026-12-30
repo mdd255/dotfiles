@@ -1,11 +1,10 @@
--- GitHub CLI operations: PR picker and PR actions. Create PR, reviewers and accounts live next door.
+-- The PR picker and what can be done with a PR. Create PR, reviewers and accounts live next door.
 local input = require("config.utils.input")
 local pickers = require("config.utils.picker")
 local custom_input = input.custom_input
 local editor_input = input.editor_input
 local HL = input.HL
-local prs = require("config.features.git.prs")
-local pr_logic = require("config.features.git.pr")
+local pr_data = require("config.features.git.pr_data")
 local account = require("config.features.git.account")
 local reviewers = require("config.features.git.reviewers")
 local pr_create = require("config.features.git.pr_create")
@@ -217,27 +216,8 @@ local function show_pr_actions(pr_item)
   local pr = pr_item._pr
   local ctx, show = pr_menu(pr)
 
-  -- `gh pr view --json` has no review threads; only the GraphQL API does
-  local query = "query($owner: String!, $name: String!, $number: Int!) {"
-    .. " repository(owner: $owner, name: $name) { pullRequest(number: $number) {"
-    .. " reviewThreads(first: 100) { nodes { isResolved isOutdated } } } } }"
-
-  local cmd = {
-    "gh",
-    "api",
-    "graphql",
-    "-f",
-    "query=" .. query,
-    "-F",
-    "owner={owner}",
-    "-F",
-    "name={repo}",
-    "-F",
-    "number=" .. pr.number,
-  }
-
-  ctx.repo.gh_query(cmd, { parse = pr_logic.unresolved_threads }, function(count)
-    local title, title_hl = pr_logic.title(pr, count)
+  pr_data.unresolved(ctx.repo, pr.number, function(count)
+    local title, title_hl = pr_data.title(pr, count)
 
     -- reuse the preview already rendered by format_pr_items
     show({
@@ -253,13 +233,13 @@ end
 local open_gh_pr = pickers.resource_list({
   name = "PRs",
   notify = notify_opts,
-  source = pickers.cached(prs),
+  source = pickers.cached(pr_data),
   filters = PR_FILTERS,
   title = "  PRs",
   layout = { fullscreen = true, preview = true, preview_ratio = 0.5 },
-  items = pr_logic.items,
+  items = pr_data.items,
   format = function(item, _)
-    return pr_logic.row(item._pr)
+    return pr_data.row(item._pr)
   end,
   on_confirm = show_pr_actions,
 })
