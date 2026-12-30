@@ -56,40 +56,49 @@ local function second_stage(match, state, extra)
   }, extra or {}))
 end
 
+-- the operator and object for the bracket or quote under the cursor, else the word
+local function text_object_keys(op, text_obj)
+  local col = vim.fn.col(".")
+  local char = vim.fn.getline("."):sub(col, col)
+  local closers = { ["("] = ")", ["["] = "]", ["{"] = "}", ["<"] = ">", ['"'] = '"', ["'"] = "'", ["`"] = "`" }
+
+  return op .. text_obj .. (closers[char] or "w")
+end
+
+-- a change moves to the target and types the keys: `:normal!` would leave insert mode on return
+local function change(target, text_obj)
+  vim.api.nvim_set_current_win(target.win)
+  vim.api.nvim_win_set_cursor(target.win, target.pos)
+  vim.api.nvim_feedkeys(text_object_keys("c", text_obj), "ni", false)
+end
+
+-- delete and yank leave the cursor on the text it was on, which an extmark follows
+local function act_and_return(op, target, text_obj)
+  local win = vim.api.nvim_get_current_win()
+  local buf = vim.api.nvim_get_current_buf()
+  local ns = vim.api.nvim_create_namespace("flash_text_object")
+  local row, col = unpack(vim.api.nvim_win_get_cursor(win))
+  local mark = vim.api.nvim_buf_set_extmark(buf, ns, row - 1, col, {})
+
+  vim.api.nvim_win_call(target.win, function()
+    vim.api.nvim_win_set_cursor(target.win, target.pos)
+    vim.cmd("normal! " .. text_object_keys(op, text_obj))
+  end)
+
+  local pos = vim.api.nvim_buf_get_extmark_by_id(buf, ns, mark, {})
+  vim.api.nvim_buf_del_extmark(buf, ns, mark)
+  vim.api.nvim_set_current_win(win)
+  vim.api.nvim_win_set_cursor(win, { pos[1] + 1, pos[2] })
+end
+
 local function create_text_object_action(op, text_obj)
   return function(match, state)
     second_stage(match, state, {
-      action = function(match2)
-        local original_win = vim.api.nvim_get_current_win()
-        local original_pos = vim.api.nvim_win_get_cursor(original_win)
-
-        vim.api.nvim_win_call(match2.win, function()
-          vim.api.nvim_win_set_cursor(match2.win, match2.pos)
-          local line = vim.fn.getline(".")
-          local col = vim.fn.col(".")
-          local char = line:sub(col, col)
-
-          local motion_map = {
-            ["("] = op .. text_obj .. ")",
-            ["["] = op .. text_obj .. "]",
-            ["{"] = op .. text_obj .. "}",
-            ["<"] = op .. text_obj .. ">",
-            ['"'] = op .. text_obj .. '"',
-            ["'"] = op .. text_obj .. "'",
-            ["`"] = op .. text_obj .. "`",
-          }
-
-          local motion = motion_map[char] or (op .. text_obj .. "w")
-          vim.cmd("normal! " .. motion)
-
-          if op == "c" then
-            vim.cmd("startinsert")
-          end
-        end)
-
-        if op == "d" or op == "y" then
-          vim.api.nvim_set_current_win(original_win)
-          vim.api.nvim_win_set_cursor(original_win, original_pos)
+      action = function(target)
+        if op == "c" then
+          change(target, text_obj)
+        else
+          act_and_return(op, target, text_obj)
         end
       end,
     })

@@ -1,6 +1,6 @@
 ---@diagnostic disable: undefined-global
-local utils = require("config.utils")
-local map = utils.map
+local keymap = require("config.utils.keymap")
+local map = keymap.map
 
 local function smart_resize(grow)
   local step = 3
@@ -107,3 +107,4 @@ map({
     { modes = { "n", "x" }, desc = "Substitute form" },
   },
 })
+require("config.features.preselect").accept("si")

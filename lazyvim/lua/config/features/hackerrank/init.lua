@@ -35,15 +35,18 @@ local function login()
     return M.report(err)
   end
 
-  api.request("GET", "/hackers/me", nil, function(data, request_err)
-    if not data or not data.model then
-      return M.report(request_err or "That cookie is not logged in")
+  api.me(function(user, me_err)
+    if not user then
+      return M.report(me_err == "expired" and "That cookie is not logged in" or me_err)
     end
 
     api.save_session(cookie)
-    M.notify("Logged in as " .. data.model.username)
+    M.notify("Logged in as " .. user.username)
   end, cookie)
 end
+
+-- in the order usage and completion show them
+local NAMES = { "login", "list", "run", "submit", "language", "account" }
 
 M.actions = {
   login = login,
@@ -69,7 +72,7 @@ function M.command()
     local action = M.actions[cmd.args]
 
     if not action then
-      return M.notify("Usage: :HackerRank <login|list|run|submit|language|account>", vim.log.levels.WARN)
+      return M.notify("Usage: :HackerRank <" .. table.concat(NAMES, "|") .. ">", vim.log.levels.WARN)
     end
 
     action()
@@ -78,7 +81,7 @@ function M.command()
     complete = function(lead)
       return vim.tbl_filter(function(name)
         return vim.startswith(name, lead)
-      end, { "login", "list", "run", "submit", "language", "account" })
+      end, NAMES)
     end,
   })
 end

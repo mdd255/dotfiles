@@ -1,7 +1,6 @@
 ---@diagnostic disable: undefined-global
-local utils = require("config.utils")
-local map = utils.map
-local term_cmd = utils.term_cmd
+local keymap = require("config.utils.keymap")
+local map = keymap.map
 
 local function copy_path(modifier)
   local filename = vim.fn.expand(modifier)
@@ -64,20 +63,7 @@ map({
   {
     "<C-o>",
     function()
-      local cwd = vim.fn.getcwd():lower()
-      local cmd = "claude"
-
-      if cwd:find("/abd/", 1, true) then
-        cmd = "claude-abd"
-      elseif cwd:find("/accelerator-app/", 1, true) then
-        cmd = "claude-app"
-      end
-
-      term_cmd(cmd)
-
-      vim.schedule(function()
-        vim.bo.filetype = "claudecode"
-      end)
+      require("config.features.claude").open()
     end,
     { modes = { "n" }, desc = "Open Claude (auto by project path) in new tab" },
   },
@@ -99,3 +85,4 @@ map({
     { modes = { "i", "n", "t" }, desc = "Maximize current window" },
   },
 })
+require("config.features.preselect").accept(";")

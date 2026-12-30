@@ -1,5 +1,7 @@
 -- multicursor.nvim applies typing to the other cursors only when Insert mode ends.
 -- Until then, draw what is being typed at each of them. Nothing here edits the buffer.
+local cursors = require("config.features.preselect.cursors")
+
 local M = {}
 
 local ns = vim.api.nvim_create_namespace("config_mc_preview")
@@ -37,21 +39,9 @@ local function removed(line, col, text)
   end
 end
 
--- other cursors, from the marks multicursor.nvim draws: { row, col, end_row?, end_col? }
-local function cursors(buf)
-  local mc = vim.api.nvim_get_namespaces()["multicursor-nvim"]
-  if not mc then
-    return {}
-  end
-  local selections, points = {}, {}
-  for _, mark in ipairs(vim.api.nvim_buf_get_extmarks(buf, mc, 0, -1, { details = true })) do
-    local row, col, details = mark[2], mark[3], mark[4]
-    if details.hl_group == "MultiCursorVisual" then
-      table.insert(selections, { row, col, details.end_row, details.end_col })
-    elseif details.hl_group == "MultiCursorCursor" then
-      table.insert(points, { row, col })
-    end
-  end
+-- the other cursors: { row, col, end_row?, end_col? }
+local function others(buf)
+  local selections, points = cursors.marks(buf)
   -- a selecting cursor has both marks; its selection is what gets replaced
   return #selections > 0 and selections or points
 end
@@ -99,7 +89,7 @@ local function draw()
     typed = table.concat(vim.api.nvim_buf_get_text(s.buf, start[1], start[2], row, col, {}), "↵")
   end
 
-  for _, other in ipairs(cursors(s.buf)) do
+  for _, other in ipairs(others(s.buf)) do
     local r, c, end_row, end_col = unpack(other)
     local opts = {}
     if not end_row and s.changed then
@@ -131,7 +121,7 @@ local start_ns = vim.api.nvim_create_namespace("config_mc_preview_start")
 local function start()
   stop()
   local buf, win = vim.api.nvim_get_current_buf(), vim.api.nvim_get_current_win()
-  if #cursors(buf) == 0 then
+  if #others(buf) == 0 then
     return
   end
   local cursor = vim.api.nvim_win_get_cursor(0)

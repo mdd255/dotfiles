@@ -1,45 +1,29 @@
 -- PR reviewers: repo collaborators and the multi-select picker.
-local utils = require("config.utils")
-local custom_layout = utils.custom_layout
+local exec = require("config.utils.exec")
+local pickers = require("config.utils.picker")
 local cache = require("config.cache")
-local snacks = require("snacks")
-local shared = require("config.features.git.utils")
-local notify_opts = shared.notify_opts
-local GH_TTL_MS = shared.GH_TTL_MS
+local notify_opts = require("config.features.git.context").notify_opts
+local repo_gh = require("config.features.git.repo_gh")
+local GH_TTL_MS = 5 * 60 * 60 * 1000 -- 5h
 
 local M = {}
 
 local repo_name = cache.resource({
   name = "gh.repo_name",
+  label = "repo name",
+  notify = notify_opts,
   ttl = GH_TTL_MS,
   repo = true,
   account = true,
   fetch = function(callback, root)
-    utils.run(
-      { "gh", "repo", "view", "--json", "nameWithOwner", "-q", ".nameWithOwner" },
-      { cwd = root },
-      function(result)
-        if result.code ~= 0 then
-          vim.notify(
-            "Failed to get repo name (gh repo view, exit " .. result.code .. "): " .. vim.trim(result.stderr or ""),
-            vim.log.levels.ERROR,
-            notify_opts
-          )
-          callback(nil)
-          return
-        end
-
-        callback(result.stdout:gsub("\n", ""))
-      end
-    )
+    exec.query({ "gh", "repo", "view", "--json", "nameWithOwner", "-q", ".nameWithOwner" }, { cwd = root }, callback)
   end,
 })
 
-local collaborators = cache.resource({
+local collaborators = repo_gh.resource({
   name = "gh.collaborators",
+  label = "reviewers",
   ttl = GH_TTL_MS,
-  repo = true,
-  account = true,
   fetch = function(callback, root)
     repo_name.get(function(repo)
       if not repo then
@@ -47,89 +31,54 @@ local collaborators = cache.resource({
         return
       end
 
-      utils.run({ "gh", "api", "repos/" .. repo .. "/collaborators", "--jq", ".[].login" }, {}, function(collab_result)
-        if collab_result.code ~= 0 then
+      local cmd = { "gh", "api", "repos/" .. repo .. "/collaborators", "--paginate", "--jq", ".[].login" }
+
+      exec.query(cmd, { parse = "lines", cwd = root }, function(logins, err)
+        if not logins then
           -- 403 = no push access; collaborators list unavailable, not an error
-          if (collab_result.stderr or ""):find("HTTP 403", 1, true) then
+          if err:find("HTTP 403", 1, true) then
             callback({})
-            return
+          else
+            callback(nil, repo .. ": " .. err)
           end
 
-          vim.notify(
-            "Failed to get collaborators of "
-              .. repo
-              .. " (gh api, exit "
-              .. collab_result.code
-              .. "): "
-              .. vim.trim(collab_result.stderr or ""),
-            vim.log.levels.ERROR,
-            notify_opts
-          )
-          callback(nil)
           return
         end
 
-        local items = {}
-
-        for line in collab_result.stdout:gmatch("[^\r\n]+") do
-          table.insert(items, { text = line })
-        end
-
-        callback(items)
+        callback(logins)
       end)
     end, nil, root)
   end,
 })
 
-function M.select(title, callback)
-  if not collaborators.is_cached() then
-    vim.notify("Loading reviewers...", vim.log.levels.INFO, notify_opts)
-  end
+---@param root? string the repo whose collaborators to offer
+function M.select(title, callback, root)
+  local function show_picker(logins)
+    local items = vim.tbl_map(function(login)
+      return { text = login }
+    end, logins)
 
-  local function show_picker(items)
-    if not items then
-      vim.notify("Failed to load reviewers (see error above for cause)", vim.log.levels.ERROR, notify_opts)
-      callback("")
-      return
-    end
+    pickers.menu_picker(items, function(selected)
+      local reviewers = {}
 
-    snacks.picker.pick({
-      finder = function()
-        return items
-      end,
+      for _, sel in ipairs(selected) do
+        table.insert(reviewers, sel.text)
+      end
+
+      callback(table.concat(reviewers, ","))
+    end, {
       format = function(item, _)
         return { { item.text, "Function" } }
       end,
-      layout = custom_layout({
-        title = { { title or "  Select reviewers ", "Function" } },
-        width = 0.3,
-      }),
-      multi = { "confirm" },
-      win = {
-        input = {
-          keys = {
-            ["<Tab>"] = { "select_and_clear", mode = { "i", "n" } },
-          },
-        },
-      },
-      confirm = function(picker)
-        local selected = picker:selected()
-        local reviewers = {}
-
-        for _, sel in ipairs(selected) do
-          table.insert(reviewers, sel.text)
-        end
-
-        picker:close()
-
-        vim.schedule(function()
-          callback(table.concat(reviewers, ","))
-        end)
-      end,
+      title = { { title or "  Select reviewers ", "Function" } },
+      width = 0.3,
+      multi = true,
     })
   end
 
-  collaborators.get(show_picker)
+  collaborators.load(show_picker, nil, function()
+    callback("")
+  end, root)
 end
 
 M.collaborators = collaborators

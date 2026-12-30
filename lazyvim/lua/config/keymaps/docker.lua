@@ -1,6 +1,6 @@
 ---@diagnostic disable: undefined-global
 local docker = require("config.features.docker")
-local map = require("config.utils").map
+local map = require("config.utils.keymap").map
 
 map({
   { "<Leader>cc", docker.docker_containers, { desc = "Docker containers" } },

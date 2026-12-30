@@ -1,8 +1,13 @@
 -- Git and GitHub CLI operations, merged into a single namespace.
 --   git.lua:       git command operations
---   gh.lua:        PR picker and PR actions
---   actions.lua:   GitHub Actions (required directly, not merged here)
+--   pr_picker.lua: PR picker and PR actions
+--   run_picker.lua: GitHub Actions (required directly, not merged here)
+--   change.lua:    what each kind of change makes stale
+--   repo.lua:      the flow repo; context.lua: what it reads about where Neovim is
+--   record_actions.lua: the menu of a listed record
+--   pr_data.lua, run_data.lua: the cached lists and how one record is shown
+--   repo_gh.lua: cached GitHub data, read under the repo account
 --   account.lua, reviewers.lua, pr_create.lua: parts of the GitHub side
---   utils.lua, branches.lua, pr.lua, diffview.lua: helpers
+--   branches.lua, diffview.lua: helpers
 -- "error" makes a name collision between the two modules fail loudly.
-return vim.tbl_extend("error", require("config.features.git.git"), require("config.features.git.gh"))
+return vim.tbl_extend("error", require("config.features.git.git"), require("config.features.git.pr_picker"))

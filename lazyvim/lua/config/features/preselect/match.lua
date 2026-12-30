@@ -1,82 +1,26 @@
 -- Visual mode actions on a selection: add a cursor at other matches, and wrap.
-local utils = require("config.utils")
+local keymap = require("config.utils.keymap")
 local positions = require("config.features.preselect.text")
+local cursors = require("config.features.preselect.cursors")
+local search = require("config.features.preselect.search")
 
 local M = {}
-
--- every occurrence of `needle`; whole words only when the selection is one
-local function occurrences(needle, whole)
-  local pattern = [[\C\V]] .. vim.fn.escape(needle, [[\]])
-
-  if whole then
-    pattern = [[\<]] .. pattern .. [[\>]]
-  end
-
-  local found = {}
-
-  for row = 1, vim.api.nvim_buf_line_count(0) do
-    vim.list_extend(found, positions.matches(row, pattern))
-  end
-
-  return found
-end
-
--- multicursor.nvim counts columns from 1
-local function to_mc(pos)
-  return { pos[1], pos[2] + 1 }
-end
-
-local function from_mc(pos)
-  return { pos[1], pos[2] - 1 }
-end
 
 local busy, queued = false, 0
 
 -- add `count` cursors, or one at every match when `count` is nil
 local function match_cursors(count)
-  require("multicursor-nvim").action(function(ctx)
-    local main = ctx:mainCursor()
-    local from, to = main:getVisual()
-    local lines = main:getVisualLines()
-
-    if #lines ~= 1 or lines[1] == "" then
+  cursors.edit(function(edit)
+    if #edit.lines ~= 1 or edit.lines[1] == "" then
       return
     end
 
-    local needle, line = lines[1], positions.line_at(from[1])
+    local matches = search.others(0, edit.lines[1], edit.from, edit.to, edit.taken)
 
-    local whole = vim.fn.match(needle, [[^\k\+$]]) == 0
-      and vim.fn.match(line:sub(1, from[2] - 1), [[\k$]]) < 0
-      and vim.fn.match(line:sub(to[2] + 1), [[^\k]]) < 0
-
-    local taken = {}
-
-    for _, cursor in ipairs(ctx:getCursors()) do
-      local start = from_mc(cursor:getVisual())
-      taken[start[1] .. ":" .. start[2]] = true
-    end
-
-    -- free matches after the main cursor first, then wrap to the top
-    local later, earlier = {}, {}
-
-    for _, match in ipairs(occurrences(needle, whole)) do
-      if not taken[match.from[1] .. ":" .. match.from[2]] then
-        table.insert(positions.before(from_mc(from), match.from) and later or earlier, match)
-      end
-    end
-
-    vim.list_extend(later, earlier)
-
-    for i = 1, count and math.min(count, #later) or #later do
-      local match_from, match_to = to_mc(later[i].from), to_mc(later[i].to)
-
-      if not count then
-        main:clone():setVisual(match_from, match_to)
-      else
-        -- the main cursor moves on, so the view follows the newest match
-        main:clone()
-        main:setVisual(match_from, match_to)
-      end
+    for i = 1, count and math.min(count, #matches) or #matches do
+      -- with a count the main cursor moves on, so the view follows the newest match
+      local place = count and edit.move or edit.add
+      place(matches[i].from, matches[i].to)
     end
   end)
 end
@@ -87,7 +31,7 @@ local function add_cursors(all)
   return function()
     -- only a selection inside one line has matches to add; otherwise zf, zz and friends stay
     if vim.fn.mode() ~= "v" or vim.fn.line("v") ~= vim.fn.line(".") then
-      return utils.feed(utils.typed_count() .. key)
+      return keymap.feed(keymap.typed_count() .. key)
     end
 
     -- multicursor.nvim cannot replay cursors that a macro added: stop the macro instead
@@ -95,7 +39,7 @@ local function add_cursors(all)
       while vim.fn.getchar(0) ~= 0 do
       end
 
-      utils.feed("<Esc>")
+      keymap.feed("<Esc>")
       return vim.notify("Macros cannot add cursors", vim.log.levels.WARN, { title = "Selection" })
     end
 
@@ -146,47 +90,40 @@ end
 
 -- drop every selection, leaving its cursor on the `edge` end ("from" or "to"), then type there
 local function insert_around(edge, key)
-  local count = utils.typed_count()
+  local count = keymap.typed_count()
 
-  require("multicursor-nvim").action(function(ctx)
-    ctx:forEachCursor(function(cursor)
-      local from, to = cursor:getVisual()
-      local pos = edge == "from" and from or to
-      cursor:setMode("n")
-      cursor:setPos({ pos[1], pos[2] })
-    end)
-  end)
+  cursors.collapse(edge)
 
   -- typed for the main cursor, so multicursor.nvim replays the insert on the others
-  utils.feed(count .. key)
+  keymap.feed(count .. key)
 end
 
 function M.setup()
-  utils.map({
+  keymap.map({
     { "z", add_cursors(false), { nowait = true, desc = "Add cursor at next match" } },
     { "Z", add_cursors(true), { nowait = true, desc = "Add cursors at all matches" } },
     { "S", wrap, { expr = true, desc = "Wrap selection" } },
   }, nil, { modes = "x", silent = false })
 
-  local mc = require("multicursor-nvim")
+  for _, lhs in ipairs({ "z", "Z", "S" }) do
+    require("config.features.preselect").accept(lhs)
+  end
 
-  mc.addKeymapLayer(function(layer)
+  cursors.layer(function(layer)
     -- k and a as on a single selection, at the price of `a(`/`i(` text objects in Visual mode
     -- while cursors exist. nowait, or `a` would wait for `an`.
-    layer("x", "k", function()
-      insert_around("from", "i")
-    end, { nowait = true })
-
-    layer("x", "a", function()
-      insert_around("to", "a")
-    end, { nowait = true })
+    for lhs, to in pairs(require("config.features.preselect").INSERT) do
+      layer("x", lhs, function()
+        insert_around(to.edge, to.key)
+      end, { nowait = true })
+    end
 
     layer({ "n", "x" }, "<Esc>", function()
       if vim.fn.mode() ~= "n" then
-        utils.feed("<Esc>")
+        keymap.feed("<Esc>")
       end
 
-      mc.clearCursors()
+      cursors.clear()
     end)
   end)
 end

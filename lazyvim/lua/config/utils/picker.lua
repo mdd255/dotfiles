@@ -1,30 +1,10 @@
 local input = require("config.utils.input")
 local layout = require("config.utils.layout")
+local cache = require("config.cache")
 
 local M = {}
 
-function M.parse_json_lines(stdout)
-  local out = {}
-  local skipped = 0
-
-  for line in (stdout or ""):gmatch("[^\r\n]+") do
-    local ok, data = pcall(vim.json.decode, line)
-
-    if ok and data then
-      out[#out + 1] = data
-    else
-      skipped = skipped + 1
-    end
-  end
-
-  if skipped > 0 then
-    vim.notify(skipped .. " malformed JSON line(s) skipped", vim.log.levels.DEBUG, { title = "parse_json_lines" })
-  end
-
-  return out
-end
-
-function M.picker_selection(picker)
+local function picker_selection(picker)
   local selected = picker:selected()
 
   if #selected == 0 then
@@ -42,21 +22,49 @@ local function menu_default_format(item)
   return { { item.text, item.hl or input.HL.text } }
 end
 
+-- the choice is handed on only once the picker is gone, so that it can open another
+local function close_then(picker, on_choice, choice)
+  picker:close()
+
+  if choice then
+    vim.schedule(function()
+      on_choice(choice)
+    end)
+  end
+end
+
+local function select_and_clear(picker)
+  picker.list:select()
+  vim.api.nvim_buf_set_lines(picker.input.win.buf, 0, -1, false, { "" })
+end
+
+-- Turns pick opts into a multi-select: <Tab> marks and clears the query, confirm hands on
+-- every marked item, else the highlighted one, once the picker has closed.
+local function multi_select(pick, on_choice)
+  pick.multi = { "confirm" }
+  pick.actions = vim.tbl_extend("keep", pick.actions or {}, { select_and_clear = select_and_clear })
+  pick.win = vim.tbl_deep_extend("keep", pick.win or {}, {
+    input = { keys = { ["<Tab>"] = { "select_and_clear", mode = { "i", "n" } } } },
+  })
+
+  pick.confirm = function(picker)
+    local selected = picker_selection(picker)
+    close_then(picker, on_choice, #selected > 0 and selected or nil)
+  end
+
+  return pick
+end
+
+--- `opts.multi` hands `on_confirm` a list. The size is stated by `title`, `width`, `height`,
+--- `show_preview`, `preview_ratio` and `fullscreen`; `preview` is the previewer.
 function M.menu_picker(items, on_confirm, opts)
   opts = opts or {}
 
-  local confirm = opts.confirm
-    or function(picker, item)
-      picker:close()
+  local confirm = opts.confirm or function(picker, item)
+    close_then(picker, on_confirm, item)
+  end
 
-      if item then
-        vim.schedule(function()
-          on_confirm(item)
-        end)
-      end
-    end
-
-  require("snacks").picker.pick({
+  local pick = {
     finder = opts.finder or function()
       return items
     end,
@@ -64,7 +72,6 @@ function M.menu_picker(items, on_confirm, opts)
     format = opts.format or menu_default_format,
 
     preview = opts.preview,
-    multi = opts.multi,
     actions = opts.actions,
     win = opts.win,
 
@@ -78,125 +85,174 @@ function M.menu_picker(items, on_confirm, opts)
     }),
 
     confirm = confirm,
-  })
+  }
+
+  require("snacks").picker.pick(opts.multi and multi_select(pick, on_confirm) or pick)
 end
 
---- Menu of actions. An item with `run` handles itself; otherwise its `key` goes to
---- `handler`, either fun(key, ctx) or a table { [key] = fun(ctx) }.
----@param actions table[]
----@param ctx any
----@param handler? fun(key: string, ctx: any)|table<string, fun(ctx: any)>
+--- Menu of actions: the chosen one is run with `ctx`.
+---@param actions { text: string, run: fun(ctx: any) }[]
 ---@param opts? table  menu_picker opts
-function M.action_menu(actions, ctx, handler, opts)
+function M.action_menu(actions, ctx, opts)
   M.menu_picker(actions, function(item)
-    if item.run then
-      item.run(ctx)
-    elseif type(handler) == "function" then
-      handler(item.key, ctx)
-    elseif handler[item.key] then
-      handler[item.key](ctx)
-    end
+    item.run(ctx)
   end, opts)
 end
 
---- Picker over a cached resource: loading and failure messages, a filter remembered
---- for the session, refresh, and handing on the choice once the picker has closed.
----@class CachedPickerSpec
+--- Picker over loaded items: loading message, a filter remembered for the session,
+--- refresh, the caller's own keys, and handing on the choice once the picker has closed.
+--- A source with `bind` is bound afresh each time the list is opened, and the result is what is used.
+---@class ResourceSource
+---@field load fun(filter?: table, on_data: fun(data: any), on_fail: fun())
+---@field refresh? fun() forget what was loaded, before loading it again
+---@field rereads? boolean `load` reads afresh each time, so there is nothing to forget
+--- A source with neither has no refresh key.
+
+---@class ResourceListSpec
 ---@field name string plural noun used in messages
 ---@field notify table vim.notify opts
----@field resource CacheResource
----@field filters? table[] each has a `name` and is passed to the resource as its variant
----@field title string the filter name is appended
+---@field source ResourceSource
+---@field loading? string shown until the source answers, for a source that does not say so itself
+---@field filters? table[] each has a `name` and is passed to the source
+---@field title string|fun(data: any): string|table a string gets the filter name appended
 ---@field layout table custom_layout opts, without the title
+---@field keys? { [1]: string, desc: string, run: fun() }[] each closes the list, then runs
 ---@field items fun(data: any): table[]
 ---@field format fun(item: table, picker: any): table
 ---@field multi? boolean hand on every selected item instead of the current one
----@field on_confirm fun(choice: any)
+---@field on_confirm fun(choice: any, reopen: fun()) `reopen` shows the list again, as after a mutation
 
----@param spec CachedPickerSpec
+--- A cached resource as a source. Its `load` says itself that it is loading or has failed.
+--- Bound to the repo Neovim is in when the list is opened, which a resource of no repo ignores.
+---@param resource CacheResource
+---@return { bind: fun(): ResourceSource }
+function M.cached(resource)
+  return {
+    bind = function()
+      local root = cache.root()
+
+      return {
+        load = function(filter, on_data, on_fail)
+          resource.load(on_data, filter, on_fail, root)
+        end,
+        refresh = function()
+          resource.drop(root)
+        end,
+      }
+    end,
+  }
+end
+
+---@param spec ResourceListSpec
 ---@return fun() open
-function M.cached_picker(spec)
+function M.resource_list(spec)
   local filter_idx = 1
+  local loading_id = "resource_list_" .. spec.name
 
-  local function open()
+  --- Show the list over `source`: filtering and reopening stay on it, so in the repo it was bound to.
+  local function show(source)
+    local function again()
+      show(source)
+    end
+
     local filter = spec.filters and spec.filters[filter_idx]
 
     local function load(on_data)
-      if not spec.resource.is_cached(filter) then
-        vim.notify("Loading " .. spec.name .. "...", vim.log.levels.INFO, spec.notify)
+      local function answered()
+        if spec.loading then
+          require("snacks").notifier.hide(loading_id)
+        end
       end
 
-      spec.resource.get(function(data)
-        if not data then
-          -- failed fetches are negatively cached for 60s, so say so instead of silently returning
-          vim.notify("No data (fetch failed, retry in up to 60s)", vim.log.levels.WARN, spec.notify)
-          return
-        end
+      if spec.loading then
+        local opts = vim.tbl_extend("force", spec.notify, { id = loading_id, timeout = false })
+        vim.notify(spec.loading, vim.log.levels.INFO, opts)
+      end
 
+      source.load(filter, function(data)
+        answered()
         on_data(data)
-      end, filter)
+      end, answered)
     end
 
     load(function(data)
       local items = spec.items(data)
-      local keys = { ["<C-k>"] = { "refresh", mode = { "i", "n" }, desc = "Refresh " .. spec.name } }
+      local actions, input_keys, list_keys = {}, {}, {}
+
+      for i, key in ipairs(spec.keys or {}) do
+        local name = "key_" .. i
+
+        input_keys[key[1]] = { name, mode = { "i", "n" }, desc = key.desc }
+        list_keys[key[1]] = input_keys[key[1]]
+
+        actions[name] = function(picker)
+          picker:close()
+          vim.schedule(key.run)
+        end
+      end
+
+      if source.refresh or source.rereads then
+        input_keys["<C-k>"] = { "refresh", mode = { "i", "n" }, desc = "Refresh " .. spec.name }
+        actions.refresh = function(picker)
+          if source.refresh then
+            source.refresh()
+          end
+
+          load(function(new_data)
+            if picker.closed then
+              return
+            end
+
+            items = spec.items(new_data)
+            picker:refresh()
+          end)
+        end
+      end
 
       if spec.filters then
-        keys["<C-o>"] = { "cycle_filter", mode = { "i", "n" }, desc = "Cycle filter" }
+        input_keys["<C-o>"] = { "cycle_filter", mode = { "i", "n" }, desc = "Cycle filter" }
+        actions.cycle_filter = function(picker)
+          filter_idx = filter_idx % #spec.filters + 1
+          picker:close()
+          vim.schedule(again)
+        end
       end
 
-      if spec.multi then
-        keys["<Tab>"] = { "select_and_clear", mode = { "i", "n" } }
+      local title
+
+      if type(spec.title) == "function" then
+        title = spec.title(data)
+      else
+        title = { { filter and (spec.title .. " · " .. filter.name) or spec.title, "DiagnosticInfo" } }
       end
 
-      local title = filter and (spec.title .. " · " .. filter.name) or spec.title
+      local function choose(choice)
+        spec.on_confirm(choice, again)
+      end
 
-      require("snacks").picker.pick({
+      local pick = {
         finder = function()
           return items
         end,
         format = spec.format,
-        preview = "preview",
-        layout = layout.custom_layout(
-          vim.tbl_extend("error", { title = { { title, "DiagnosticInfo" } } }, spec.layout)
-        ),
-        multi = spec.multi and { "confirm" } or nil,
-        actions = {
-          cycle_filter = spec.filters and function(picker)
-            filter_idx = filter_idx % #spec.filters + 1
-            picker:close()
-            vim.schedule(open)
-          end or nil,
-          refresh = function(picker)
-            spec.resource.drop()
-            load(function(new_data)
-              items = spec.items(new_data)
-              picker:refresh()
-            end)
-          end,
-        },
-        win = { input = { keys = keys } },
+        preview = spec.layout.preview and "preview" or nil,
+        -- the filter and refresh keys live in the picker, so it has to stay open with nothing in it
+        show_empty = true,
+        layout = layout.custom_layout(vim.tbl_extend("error", { title = title }, spec.layout)),
+        actions = actions,
+        win = { input = { keys = input_keys }, list = { keys = list_keys } },
         confirm = function(picker, item)
-          local choice = item
-
-          if spec.multi then
-            local selected = M.picker_selection(picker)
-            choice = #selected > 0 and selected or nil
-          end
-
-          picker:close()
-
-          if choice then
-            vim.schedule(function()
-              spec.on_confirm(choice)
-            end)
-          end
+          close_then(picker, choose, item)
         end,
-      })
+      }
+
+      require("snacks").picker.pick(spec.multi and multi_select(pick, choose) or pick)
     end)
   end
 
-  return open
+  return function()
+    show(spec.source.bind and spec.source.bind() or spec.source)
+  end
 end
 
 return M

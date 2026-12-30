@@ -1,10 +1,14 @@
 local logo = require("config.logo")
-local utils = require("config.utils")
+local layout = require("config.utils.layout")
+local keymap = require("config.utils.keymap")
+
+-- what neither the file picker nor grep looks into
+local not_searched = { "node_modules", ".git", "package-lock.json", "yarn.lock", "dist", "build" }
 
 -- resolved on every picker open, so sizes follow the current UI dimensions
 local function custom_layout(opts)
   return function()
-    return utils.custom_layout(opts)
+    return layout.custom_layout(opts)
   end
 end
 
@@ -68,16 +72,9 @@ return {
       prompt = " ",
       actions = {
         load_session_no_terminals = function(picker, item)
-          for _, buf in ipairs(vim.api.nvim_list_bufs()) do
-            if vim.bo[buf].buftype == "terminal" then
-              vim.api.nvim_buf_delete(buf, { force = true })
-            end
-          end
-          Snacks.picker.actions.load_session(picker, item)
-        end,
-        select_and_clear = function(picker)
-          picker.list:select()
-          vim.api.nvim_buf_set_lines(picker.input.win.buf, 0, -1, false, { "" })
+          require("config.features.session").switch(function()
+            Snacks.picker.actions.load_session(picker, item)
+          end)
         end,
         clear_input = function(p)
           p.input:set("")
@@ -205,15 +202,7 @@ return {
           }),
           hidden = true,
           ignored = true,
-          exclude = {
-            "node_modules",
-            ".git",
-            ".turbo",
-            "package-lock.json",
-            "yarn.lock",
-            "dist",
-            "build",
-          },
+          exclude = vim.list_extend({ ".turbo" }, not_searched),
         },
         recent = {
           format = "recent_file",
@@ -240,14 +229,7 @@ return {
         grep = {
           hidden = true,
           ignored = true,
-          exclude = {
-            "node_modules",
-            ".git",
-            "package-lock.json",
-            "yarn.lock",
-            "dist",
-            "build",
-          },
+          exclude = not_searched,
           layout = custom_layout({
             title = " Search",
             preview = true,
@@ -350,29 +332,20 @@ return {
           return { { text, hl = "desc" }, { " " .. ("_"):rep(fill), hl = "NonText" } }
         end,
         file = function(item, ctx)
-          local name = vim.fn.fnamemodify(item.file, ":t")
-
           if item.icon == "directory" then
+            local name = vim.fn.fnamemodify(item.file, ":t")
             -- "<name>____<key>": fill the gap up to the right-aligned key
             local width = ctx.width or 0
 
-            if width > 2 and vim.api.nvim_strwidth(name) > width - 2 then
-              name = "…" .. name:sub(-(width - 3))
+            if width > 2 then
+              name = require("config.utils.text").tail(name, width - 2)
             end
 
             local fill = math.max(width - vim.api.nvim_strwidth(name) - 1, 1)
             return { { name, hl = "file" }, { " " .. ("_"):rep(fill), hl = "NonText" } }
           end
 
-          local root = Snacks.git.get_root(item.file)
-          local project = root and vim.fn.fnamemodify(root, ":t") or nil
-
-          if ctx.width and project and #project + 1 + #name > ctx.width then
-            local avail = ctx.width - #project - 2
-            name = avail > 1 and "…" .. name:sub(-(avail - 1)) or name
-          elseif ctx.width and #name > ctx.width then
-            name = "…" .. name:sub(-(ctx.width - 1))
-          end
+          local project, name = require("config.utils.file_label").parts(item.file, ctx.width)
 
           return project and { { project .. "/", hl = "dir" }, { name, hl = "file" } } or { { name, hl = "file" } }
         end,
@@ -396,9 +369,7 @@ return {
 
     Snacks.picker.format.recent_file = function(item, picker)
       local ret = {}
-      local name = vim.fn.fnamemodify(item.file, ":t")
-      local root = Snacks.git.get_root(item.file)
-      local project = root and vim.fn.fnamemodify(root, ":t")
+      local project, name = require("config.utils.file_label").parts(item.file)
 
       if picker.opts.icons.files.enabled ~= false then
         local icon, hl = Snacks.util.icon(name, "file", { fallback = picker.opts.icons.files })
@@ -429,7 +400,7 @@ return {
     local findConfigFileCmd = "<cmd>lua Snacks.picker.files({ cwd = vim.fn.stdpath('config') })<Cr>"
 
     -- finder keys
-    utils.map({
+    keymap.map({
       { "ff", "<cmd>lua Snacks.picker.files()<Cr>", { desc = "Find files" } },
       { "fi", "<cmd>lua Snacks.picker.icons()<Cr>", { desc = "Find icons" } },
       { "fb", "<cmd>lua Snacks.picker.buffers()<Cr>", { desc = "Find buffers" } },
@@ -443,6 +414,7 @@ return {
       { "fu", "<cmd>lua Snacks.picker.undo()<Cr>", { desc = "Find undo history" } },
       { "fn", "<cmd>lua Snacks.picker.notifications()<Cr>", { desc = "Find notifications" } },
     }, { modes = "n" })
+    require("config.features.preselect").accept("fw")
 
     local snacks_augroup = vim.api.nvim_create_augroup("SnacksConfig", { clear = true })
 
@@ -459,10 +431,10 @@ return {
       end,
     })
 
-    require("config.features.scratchpad").setup(snacks_augroup)
+    require("config.features.claude").setup(snacks_augroup)
 
     -- misc keymaps
-    utils.map({
+    keymap.map({
       { "<C-Cr>", "<cmd>lua Snacks.terminal()<Cr>", { desc = "Toggle terminal", modes = { "n", "i", "t" } } },
       { "-", "<cmd>lua Snacks.picker.explorer()<Cr>", { desc = "Toggle explorer" } },
       { "/", "<cmd>lua Snacks.picker.lines()<Cr>", { desc = "Grep current buffer" } },

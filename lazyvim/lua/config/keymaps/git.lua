@@ -1,7 +1,7 @@
 ---@diagnostic disable: undefined-global
-local map = require("config.utils").map
+local map = require("config.utils.keymap").map
 local git = require("config.features.git")
-local gh_actions = require("config.features.git.actions")
+local gh_actions = require("config.features.git.run_picker")
 
 map({
   -- Github
@@ -67,3 +67,5 @@ map({
   { "gcp", git.git_cherry_pick, { desc = "Git cherry-pick" } },
   { "gcd", git.git_cherry_pick_abort, { desc = "Git cherry-pick abort" } },
 })
+
+require("config.features.preselect").accept("gpb")

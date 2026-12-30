@@ -1,5 +1,6 @@
 ---@diagnostic disable: undefined-global
 -- Diffview options, keymaps and hooks (progress counter in the tabline, gitsigns blame off).
+local chrome = require("config.utils.chrome")
 local git = require("config.features.git")
 
 local M = {}
@@ -62,26 +63,27 @@ function M.setup()
       view_opened = function()
         vim.g.diffview_tab = vim.api.nvim_tabpage_get_number(0)
 
+        local tab = vim.api.nvim_get_current_tabpage()
+        chrome.bare_tab(tab)
+
         vim.defer_fn(function()
-          vim.g.diffview_active = true
           update_diffview_progress()
 
           local gs_ok, gs = pcall(require, "gitsigns")
           if gs_ok then
             local cfg_ok, cfg = pcall(require, "gitsigns.config")
             if cfg_ok then
-              blame_was_on = cfg.config.current_line_blame
-              if blame_was_on then
+              -- only ever set: a second view finds blame already off
+              if cfg.config.current_line_blame then
+                blame_was_on = true
                 gs.toggle_current_line_blame()
               end
             end
           end
 
-          for _, win in ipairs(vim.api.nvim_tabpage_list_wins(0)) do
-            vim.api.nvim_set_option_value("number", false, { win = win })
-            vim.api.nvim_set_option_value("relativenumber", false, { win = win })
-            vim.api.nvim_set_option_value("signcolumn", "no", { win = win })
-            vim.api.nvim_set_option_value("statuscolumn", "", { win = win })
+          -- again: diffview sets its windows up after the view has opened
+          if vim.api.nvim_tabpage_is_valid(tab) then
+            chrome.bare_tab(tab)
           end
         end, 200)
       end,
@@ -96,7 +98,6 @@ function M.setup()
       end,
 
       view_closed = function()
-        vim.g.diffview_active = false
         vim.g.diffview_progress = nil
         vim.g.diffview_tab = nil
 

@@ -1,5 +1,6 @@
 ---@diagnostic disable: undefined-global
-local utils = require("config.utils")
+local forms = require("config.utils.form")
+local substitution = require("config.features.substitute.substitution")
 
 local M = {}
 
@@ -33,29 +34,15 @@ local function buffer_words(buf)
   return vim.list_slice(order, 1, WORDS_MAX)
 end
 
--- highlight pattern matching what :s would match (case flags, line range)
-local function highlight_pattern(find, flags, first, last)
-  local case = ""
-
-  if flags:find("I", 1, true) then
-    case = "\\C"
-  elseif vim.o.ignorecase then
-    local has_upper = find:gsub("\\.", ""):find("%u") ~= nil
-    case = (vim.o.smartcase and has_upper) and "\\C" or "\\c"
-  end
-
-  if first then
-    return string.format("%s\\%%>%dl\\%%<%dl\\%%(%s\\)", case, first - 1, last + 1, find)
-  end
-
-  return case .. find
-end
-
 function M.open(visual)
   local win = vim.api.nvim_get_current_win()
   local buf = vim.api.nvim_get_current_buf()
-  local find = vim.fn.expand("<cword>")
-  local range = "%"
+  --- `text` as a pattern that matches only itself.
+  local function literal(text)
+    return vim.fn.escape(text, [[\/.*$^~[]])
+  end
+
+  local find = literal(vim.fn.expand("<cword>"))
   local first, last
 
   if visual then
@@ -64,8 +51,7 @@ function M.open(visual)
     local region = vim.fn.getregion(vim.fn.getpos("v"), vim.fn.getpos("."), { type = mode })
 
     first, last = math.min(s, e), math.max(s, e)
-    range = first .. "," .. last
-    find = #region == 1 and vim.fn.escape(region[1], [[\/.*$^~[]]) or ""
+    find = #region == 1 and literal(region[1]) or ""
     vim.cmd("normal! \27")
   end
 
@@ -79,19 +65,44 @@ function M.open(visual)
     end
   end
 
-  utils.form({
+  forms.form({
     title = " \u{f002} Substitute ",
     submit_label = "replace",
     fields = {
-      { key = "find", icon = "\u{f002}", label = "Find", value = find, hint = "pattern", required = true, items = words },
-      { key = "replace", icon = "\u{f021}", label = "Replace", value = "", hint = "replacement", items = words },
-      { key = "flags", icon = "\u{f024}", label = "Flags", value = "g", hint = "g gc gI gcI", items = { "g", "gc", "gI", "gcI" } },
+      {
+        key = "find",
+        icon = "\u{f002}",
+        label = "Find",
+        value = find,
+        hint = "pattern",
+        required = true,
+        items = words,
+        kind = "text",
+      },
+      {
+        key = "replace",
+        icon = "\u{f021}",
+        label = "Replace",
+        value = "",
+        hint = "replacement",
+        items = words,
+        kind = "text",
+      },
+      {
+        key = "flags",
+        icon = "\u{f024}",
+        label = "Flags",
+        value = "g",
+        hint = "g gc gI gcI",
+        items = { "g", "gc", "gI", "gcI" },
+        kind = "text",
+      },
     },
     on_change = function(d)
       clear_hl()
 
       if d.find ~= "" and vim.api.nvim_win_is_valid(win) then
-        local pat = highlight_pattern(d.find, d.flags, first, last)
+        local pat = substitution.new(d, first, last).pattern
         local ok, id = pcall(vim.fn.matchadd, "IncSearch", pat, 10, -1, { window = win })
         hl_id = ok and id or nil
       end
@@ -100,30 +111,11 @@ function M.open(visual)
     end,
     on_close = clear_hl,
     on_submit = function(d)
-      -- escape the "/" delimiter, but keep already escaped pairs (\/, \\) as typed
-      local function esc(s)
-        local out, i = {}, 1
-
-        while i <= #s do
-          local c = s:sub(i, i)
-
-          if c == "\\" then
-            table.insert(out, s:sub(i, i + 1))
-            i = i + 2
-          else
-            table.insert(out, c == "/" and "\\/" or c)
-            i = i + 1
-          end
-        end
-
-        return table.concat(out)
-      end
-
       if vim.api.nvim_win_is_valid(win) then
         vim.api.nvim_set_current_win(win)
       end
 
-      local ok, err = pcall(vim.cmd, string.format("%ss/%s/%s/%s", range, esc(d.find), esc(d.replace), d.flags))
+      local ok, err = pcall(vim.cmd, substitution.new(d, first, last).command)
 
       if not ok then
         vim.notify(tostring(err), vim.log.levels.ERROR, { title = "Substitute" })

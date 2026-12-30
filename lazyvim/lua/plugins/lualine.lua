@@ -71,11 +71,7 @@ local branch = {
   "branch",
   icon = "",
   fmt = function(str)
-    if str:len() > 80 then
-      return str:sub(1, 77) .. "_"
-    end
-
-    return str
+    return require("config.utils.text").head(str, 80)
   end,
 }
 

@@ -1,16 +1,10 @@
-local utils = require("config.utils")
-local custom_layout = utils.custom_layout
-local picker_selection = utils.picker_selection
-local HL = utils.HL
-local snacks = require("snacks")
+local input = require("config.utils.input")
+local item_actions = require("config.utils.item_actions")
+local pickers = require("config.utils.picker")
+local HL = input.HL
 local M = {}
 
 local notify_opts = { title = "󰼷 LSP" }
-
-local LSP_ACTIONS = {
-  { text = " stop", key = "stop", hl = HL.warn },
-  { text = "󰦛 restart", key = "restart", hl = HL.warn },
-}
 
 local function client_preview(client)
   return table.concat({
@@ -22,29 +16,38 @@ local function client_preview(client)
   }, "\n")
 end
 
-local function run_lsp_action(action_key, clients)
-  if action_key == "stop" then
-    for _, item in ipairs(clients) do
+--- See config/utils/item_actions.lua for what an action is.
+local LSP_ACTIONS = {
+  {
+    text = " stop",
+    hl = HL.warn,
+    run = function(item)
       local client = vim.lsp.get_client_by_id(item.id)
 
       if client then
         client:stop(true)
         vim.notify("Stopped LSP " .. item.name, vim.log.levels.INFO, notify_opts)
       end
-    end
-  elseif action_key == "restart" then
-    -- :lsp restart works per config name, so restart each name once
-    local seen = {}
+    end,
+  },
+  {
+    text = "󰦛 restart",
+    hl = HL.warn,
+    takes = "all",
+    run = function(clients)
+      -- :lsp restart works per config name, so restart each name once
+      local seen = {}
 
-    for _, item in ipairs(clients) do
-      if not seen[item.name] then
-        seen[item.name] = true
-        vim.cmd("lsp restart " .. item.name)
-        vim.notify("Restarted LSP " .. item.name, vim.log.levels.INFO, notify_opts)
+      for _, item in ipairs(clients) do
+        if not seen[item.name] then
+          seen[item.name] = true
+          vim.cmd("lsp restart " .. item.name)
+          vim.notify("Restarted LSP " .. item.name, vim.log.levels.INFO, notify_opts)
+        end
       end
-    end
-  end
-end
+    end,
+  },
+}
 
 function M.lsp_clients()
   local clients = vim.lsp.get_clients()
@@ -67,10 +70,9 @@ function M.lsp_clients()
     })
   end
 
-  snacks.picker.pick({
-    finder = function()
-      return items
-    end,
+  pickers.menu_picker(items, function(selected)
+    item_actions.menu(LSP_ACTIONS, selected, { notify = notify_opts }, { height = 0.25 })
+  end, {
     format = function(item, _)
       local name_col = string.format("%-20s", item.name)
 
@@ -79,32 +81,11 @@ function M.lsp_clients()
       }
     end,
     preview = "preview",
-    layout = custom_layout({
-      title = { { "󰼷 LSP Clients", "DiagnosticInfo" } },
-      width = 0.55,
-      preview_ratio = 0.7,
-      preview = true,
-    }),
-    multi = { "confirm" },
-    win = {
-      input = {
-        keys = {
-          ["<Tab>"] = { "select_and_clear", mode = { "i", "n" } },
-        },
-      },
-    },
-    confirm = function(picker)
-      local selected = picker_selection(picker)
-      picker:close()
-
-      if not selected or #selected == 0 then
-        return
-      end
-
-      vim.schedule(function()
-        utils.action_menu(LSP_ACTIONS, selected, run_lsp_action, { height = 0.25 })
-      end)
-    end,
+    title = { { "󰼷 LSP Clients", "DiagnosticInfo" } },
+    width = 0.55,
+    preview_ratio = 0.7,
+    show_preview = true,
+    multi = true,
   })
 end
 

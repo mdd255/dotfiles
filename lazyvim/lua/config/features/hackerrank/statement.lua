@@ -43,13 +43,39 @@ local function math_to_text(math)
   return (math:gsub("\\([ {}_%%])", "%1"))
 end
 
+-- $x$ and $$x$$ become x. Two amounts of money are not a pair: the second dollar has a digit
+-- after it, or the first has one and the text between ends in a space.
+local function math_spans(text)
+  local out, from = {}, 1
+
+  while true do
+    local start, stop, math = text:find("%$%$?([^$\n]+)%$%$?", from)
+
+    if not start then
+      break
+    end
+
+    if text:find("^%d", stop + 1) or (math:find("^%d") and math:find("%s$")) then
+      out[#out + 1] = text:sub(from, start)
+      from = start + 1
+    else
+      out[#out + 1] = text:sub(from, start - 1) .. math_to_text(math)
+      from = stop + 1
+    end
+  end
+
+  out[#out + 1] = text:sub(from)
+
+  return table.concat(out)
+end
+
 local function prose(text)
   text = text:gsub("<br%s*/?>", "\n")
   text = text:gsub("<sup>(.-)</sup>", "^%1")
   text = text:gsub("<img([^>]*)>", function(attrs)
     return ("![%s](%s)"):format(attrs:match('alt="([^"]*)"') or "", attrs:match('src="([^"]*)"') or "")
   end)
-  text = text:gsub("%$%$?([^$\n]+)%$%$?", math_to_text)
+  text = math_spans(text)
 
   -- some statements leave the dollars off; code spans stay as written
   local parts = vim.split(text, "`", { plain = true })
@@ -65,14 +91,23 @@ end
 local function clean(markdown)
   local out, fenced = {}, false
 
-  for line in (markdown:gsub("\r", "") .. "\n"):gmatch("(.-)\n") do
-    local fence = line:match("^%s*```") ~= nil
+  -- one blank line is enough between paragraphs
+  local function add_prose(line)
+    if line ~= "" or out[#out] ~= "" then
+      out[#out + 1] = line
+    end
+  end
 
-    if fence or fenced then
+  for line in (markdown:gsub("\r", "") .. "\n"):gmatch("(.-)\n") do
+    -- a block opened and closed on one line is kept as written, and opens nothing
+    local inline = line:match("^%s*```.-```") ~= nil
+    local fence = not inline and line:match("^%s*```") ~= nil
+
+    if inline or fence or fenced then
       out[#out + 1] = line
     else
       for part in (prose(line) .. "\n"):gmatch("(.-)\n") do
-        out[#out + 1] = (part:gsub("%s+$", ""))
+        add_prose((part:gsub("%s+$", "")))
       end
     end
 
@@ -81,7 +116,7 @@ local function clean(markdown)
     end
   end
 
-  return (table.concat(out, "\n"):gsub("\n\n\n+", "\n\n"):gsub("^%s+", ""):gsub("%s+$", ""))
+  return (table.concat(out, "\n"):gsub("^%s+", ""):gsub("%s+$", ""))
 end
 
 -- one section's own markup, so that nothing is taken from the next one

@@ -1,6 +1,6 @@
 # Neovim Configuration
 
-A powerful, well-architected Neovim setup built on LazyVim with 7,462 lines of custom Lua configuration, optimized for Colemak keyboard layout and multi-language development.
+A powerful, well-architected Neovim setup built on LazyVim with custom Lua configuration, optimized for Colemak keyboard layout and multi-language development.
 
 ---
 
@@ -34,9 +34,9 @@ t<key>                 # LSP commands (localleader is 't')
 │   │   │   ├── git.lua        # Git integration
 │   │   │   └── docker.lua     # Docker helpers
 │   │   ├── lazy.lua           # Plugin manager setup
-│   │   ├── utils/             # Shared helpers (layout, input, editor, keymap, picker, exec, form)
+│   │   ├── utils/             # Shared helpers (layout, input, editor, keymap, picker, exec, form, item_actions)
 │   │   ├── features/          # docker, flash, git, lsp, package-json, hackerrank, preselect,
-│   │   │                      # scratchpad, substitute, updater
+│   │   │                      # claude, substitute, updater
 │   │   ├── color.lua          # Color definitions
 │   │   ├── linux.lua          # Linux-specific setup
 │   │   ├── macos.lua          # macOS GUI setup
@@ -71,18 +71,33 @@ t<key>                 # LSP commands (localleader is 't')
 
 ## Architecture Notes
 
-- **Namespaced modules**: a folder with `init.lua` re-exports its parts, so callers keep a single
-  `require` (`config.utils`, `config.features.git`). Name collisions assert at load.
+- **Feature modules**: `config/features/git/init.lua` re-exports its parts, so keymaps keep a single
+  `require`. Name collisions assert at load.
 - **Specs stay declarative**: plugin files hold opts and keys; logic lives in `config/` (e.g. `config/features/flash`).
-- **Helpers to reuse** (`config.utils`):
-  - `utils.map` / `utils.unmap` for keymaps (defaults: modes `n`+`x`, silent, noremap).
-  - `utils.run(cmd, opts, cb)` for `vim.system` with a scheduled callback.
-  - `utils.exec_async`, `utils.system_async` for notifying commands.
-  - `utils.notifier(title)` for per-feature notify opts.
-  - `utils.menu_picker`, `utils.action_menu(actions, ctx, handler, opts)` for pickers.
-  - `utils.form` for multi-field forms.
-  - `utils.feed`, `utils.typed_count` for handing keys on.
-  - `utils.line_at`, `utils.matches`, `utils.before`, `utils.read_char` for buffer positions and typed characters.
+- **Helpers to reuse** (require the module under `config/utils` that owns them):
+  - `keymap.map` / `keymap.unmap` for keymaps (defaults: modes `n`+`x`, silent, noremap);
+    `keymap.feed`, `keymap.typed_count` for handing keys on.
+  - `exec.run(cmd, opts, cb)` for `vim.system` with a scheduled callback; `exec.query` for reading output,
+    `exec.exec_async` for notifying commands.
+  - `editor.term_cmd(argv, opts)` to run a command in a terminal tab; arguments need no quoting.
+  - `picker.menu_picker`, `picker.action_menu(actions, ctx, opts)` for pickers.
+  - `form.form` for multi-field forms.
+  - `item_actions.menu(actions, items, domain)` for what can be done with picked items. An action says
+    its command, whether it takes each item, one or all of them, and what it makes stale.
+  - `file_label.parts(path, width)` for a file shown as `project/name`.
+- **Git, docker and package changes** go through `config.utils.change`, with `run` for one command and `each` for one per picked item. Each domain states what each kind of change makes stale.
+- **Git and GitHub flows** (`config/features/git`), in the terms of [GLOSSARY.md](GLOSSARY.md):
+  - `repo` binds a flow to one repo and runs its git and `gh` commands there, under the repo account.
+    A listed PR or run acts in the repo it was listed from.
+  - `pr_data` and `run_data` hold what is fetched and how it is shown; `pr_picker` and `run_picker`
+    hold the lists and what can be done in them.
+  - A resource list keeps that repo through filter, refresh and reopen.
+  - `record_actions` binds a PR's or run's menu to `item_actions`. PR and run lists stay closed after a change.
+  - A `gh` command that makes a change is a write, and is refused under another account, unless it
+    declares `reads_github`.
+- **Specs** run from `lazyvim/`, one file at a time: `nvim --headless -u NONE -l tests/<name>_spec.lua`.
+  `tests/` is local only and ignored by the repo's `.gitignore`. Never track it: no `git add -f`,
+  no commit that adds specs, even when a change comes with new ones.
 - **Lazy loading**: `config/features/package-json` loads on the first JS/TS/JSON buffer (see `autocmds.lua`).
 
 ---
@@ -167,6 +182,8 @@ unavailable in Visual mode until `Esc`.
 
 With several cursors, typing is previewed at each of them and applied on `Esc`
 (`config/features/preselect/preview.lua`; `o`/`O` are not previewed).
+`config/features/preselect/cursors.lua` is the only module that knows multicursor.nvim;
+`tests/cursors_spec.lua` holds it to the installed plugin.
 
 `z`, `Z` and `S` also work on a Visual selection (e.g. after `Tab`); on a linewise or multiline
 selection `z` keeps its Vim meaning (`zf`, `zz`). While text is selected,

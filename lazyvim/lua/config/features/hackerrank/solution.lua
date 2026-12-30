@@ -1,4 +1,7 @@
--- Solution files: the whole program, with markers around the part the site lets you edit.
+-- Solution files: the whole program, with markers around the part the site lets you edit. They live
+-- under the configured root, and their path says which problem and language they are.
+local hackerrank = require("config.features.hackerrank")
+
 local M = {}
 
 -- the marker lines are never sent, so a comment prefix only has to look right in the editor
@@ -56,11 +59,11 @@ M.LANGS = {
 -- what a file named plain "solution.<ext>" was written in, before names carried the language
 local LEGACY = { ts = "typescript", go = "go", sql = "mysql" }
 
-function M.path(root, track, slug, lang)
+local function file_path(root, track, slug, lang)
   return ("%s/%s/%s/solution-%s.%s"):format(root, track, slug, lang, M.LANGS[lang].ext)
 end
 
-function M.compose(model, lang)
+local function compose(model, lang)
   local comment = M.LANGS[lang].comment
 
   local function piece(suffix)
@@ -85,7 +88,7 @@ function M.compose(model, lang)
 end
 
 ---@return string? code, string? err
-function M.extract(text, lang)
+local function extract(text, lang)
   local comment = M.LANGS[lang].comment
   local kept, seen = {}, {}
 
@@ -109,7 +112,7 @@ function M.extract(text, lang)
 end
 
 ---@return { track: string, slug: string, lang: string }? problem  nil for a file that is not a solution
-function M.identify(root, path)
+local function identify(root, path)
   if not vim.startswith(path, root .. "/") then
     return nil
   end
@@ -128,10 +131,9 @@ function M.identify(root, path)
 end
 
 --- Writes `content` only when the file is not there yet.
----@return boolean created
-function M.open_or_create(path, content)
+local function create(path, content)
   if vim.uv.fs_stat(path) then
-    return false
+    return
   end
 
   -- work saved under the old name moves to the new one
@@ -140,13 +142,55 @@ function M.open_or_create(path, content)
 
   if old and vim.uv.fs_stat(old) then
     assert(vim.uv.fs_rename(old, path))
-    return false
+    return
   end
 
   vim.fn.mkdir(vim.fs.dirname(path), "p")
   vim.fn.writefile(vim.split(content, "\n", { plain = true }), path, "b")
+end
 
-  return true
+--- The file of this problem in this language, written from the templates when it is not there yet.
+---@return string path
+function M.ensure(track, model, lang)
+  local path = file_path(hackerrank.config.root, track, model.slug, lang)
+
+  create(path, compose(model, lang))
+
+  return path
+end
+
+--- Which problem a buffer solves.
+---@return { track: string, slug: string, lang: string }? problem  nil for a buffer that is not a solution
+function M.of(buf)
+  return identify(hackerrank.config.root, vim.api.nvim_buf_get_name(buf))
+end
+
+--- Save a solution buffer and take from it what a run or submission sends.
+---@return { slug: string, lang: string, code: string }? request
+---@return string? err why there is nothing to send
+function M.read(buf)
+  local problem = M.of(buf)
+
+  if not problem then
+    return nil, "Not a HackerRank solution"
+  end
+
+  local saved, save_err = pcall(vim.api.nvim_buf_call, buf, function()
+    vim.cmd("silent update")
+  end)
+
+  if not saved then
+    return nil, "Could not save: " .. tostring(save_err)
+  end
+
+  local text = table.concat(vim.api.nvim_buf_get_lines(buf, 0, -1, false), "\n")
+  local code, marker_err = extract(text, problem.lang)
+
+  if not code then
+    return nil, marker_err
+  end
+
+  return { slug = problem.slug, lang = problem.lang, code = code }
 end
 
 return M
