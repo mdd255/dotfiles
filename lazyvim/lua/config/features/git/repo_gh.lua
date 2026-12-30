@@ -6,7 +6,7 @@ local notify_opts = require("config.features.git.context").notify_opts
 
 local M = {}
 
---- A cached resource of a repo, the current one unless told otherwise, read under its account.
+--- A cached resource of a repo, read under its account.
 ---@param spec table as for cache.resource; `repo`, `account` and `notify` are filled in.
 --- Listed records get a `root` field: the repo to act on them in.
 function M.resource(spec)
@@ -27,7 +27,7 @@ function M.resource(spec)
   local R = { drop = inner.drop }
 
   function R.get(callback, variant, root)
-    root = root or cache.root()
+    assert(root, spec.name .. ": no repo given")
 
     account.for_read(root, function()
       inner.get(callback, variant, root)
@@ -35,7 +35,7 @@ function M.resource(spec)
   end
 
   function R.load(callback, variant, on_fail, root)
-    root = root or cache.root()
+    assert(root, spec.name .. ": no repo given")
 
     account.for_read(root, function()
       inner.load(callback, variant, on_fail, root)
@@ -55,9 +55,10 @@ function M.resource(spec)
 end
 
 ---@param args string[] what follows `gh`
----@param root? string
+---@param root string
 ---@param callback fun(data: table?, err?: string)
 function M.json(args, root, callback)
+  assert(root, "gh: no repo given")
   exec.query(vim.list_extend({ "gh" }, args), { cwd = root, parse = "json" }, callback)
 end
 

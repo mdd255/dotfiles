@@ -51,8 +51,9 @@ local collaborators = repo_gh.resource({
   end,
 })
 
----@param root? string the repo whose collaborators to offer
+---@param root string the repo whose collaborators to offer
 function M.select(title, callback, root)
+  assert(root, "reviewers: no repo given")
   local function show_picker(logins)
     local items = vim.tbl_map(function(login)
       return { text = login }

@@ -104,7 +104,7 @@ function M.resource(spec)
 
   local function locate(variant, root)
     if spec.repo then
-      root = root or M.root()
+      assert(root, spec.name .. ": no repo given")
     else
       root = nil
     end

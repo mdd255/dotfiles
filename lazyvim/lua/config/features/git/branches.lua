@@ -66,9 +66,10 @@ function M.parse(stdout, exclude_current, unique)
   return branches, worktree_set, remote_only
 end
 
----@param opts { exclude_current?: boolean, unique?: boolean, local_only?: boolean, root?: string }
+---@param opts { exclude_current?: boolean, unique?: boolean, local_only?: boolean, root: string }
 ---@param callback fun(branches: string[]?, worktrees?: table, remote_only?: table) nil when git failed
 function M.get_branches(opts, callback)
+  assert(opts.root, "branches: no repo given")
   local cmd = { "git", "branch", "--sort=-committerdate" }
 
   if not opts.local_only then

@@ -1,4 +1,5 @@
 -- The workflow run picker, what can be done with a run, and dispatching a workflow.
+local cache = require("config.cache")
 local input = require("config.utils.input")
 local pickers = require("config.utils.picker")
 local repo_gh = require("config.features.git.repo_gh")
@@ -171,6 +172,8 @@ local workflows = repo_gh.resource({
 })
 
 local function open_workflow_dispatch()
+  local root = cache.root()
+
   workflows.load(function(data)
     if #data == 0 then
       vim.notify("No workflows found", vim.log.levels.WARN, notify_opts)
@@ -208,7 +211,7 @@ local function open_workflow_dispatch()
       title = "  Run workflow ",
       height = 0.4,
     })
-  end)
+  end, nil, nil, root)
 end
 
 M.gh_workflow_dispatch = open_workflow_dispatch
