@@ -30,10 +30,34 @@ end
 --   on_submit = function(data) end,
 --   on_change = function(data) end,  -- optional: after every text edit (live preview)
 --   on_close = function() end,       -- optional: form buffer wiped (submit or cancel)
+--   on_cancel = function() end,      -- optional: closed without submitting
 -- }
 -- Keys: <C-n>/<C-e> next/prev field, <Tab>/<S-Tab> walk completion menu, <CR> accept / next / submit,
 -- <C-CR> submit, q (normal) cancel.
 function M.form(opts)
+  if opts.on_cancel then
+    local given, submitted = opts, false
+
+    opts = vim.tbl_extend("force", given, {
+      on_submit = function(data)
+        submitted = true
+        given.on_submit(data)
+      end,
+      on_close = function()
+        if given.on_close then
+          given.on_close()
+        end
+
+        -- scheduled: a submit hands on its data only after the current key press
+        vim.schedule(function()
+          if not submitted then
+            given.on_cancel()
+          end
+        end)
+      end,
+    })
+  end
+
   local fields = opts.fields
   local nf = #fields
   local has_body = opts.body ~= nil

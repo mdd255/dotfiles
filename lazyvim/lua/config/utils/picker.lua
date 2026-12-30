@@ -55,7 +55,7 @@ local function multi_select(pick, on_choice)
   return pick
 end
 
---- `opts.multi` hands `on_confirm` a list. The size is stated by `title`, `width`, `height`,
+--- `opts.multi` hands `on_confirm` a list. `opts.on_cancel` hears of a close without a choice. The size is stated by `title`, `width`, `height`,
 --- `show_preview`, `preview_ratio` and `fullscreen`; `preview` is the previewer.
 function M.menu_picker(items, on_confirm, opts)
   opts = opts or {}
@@ -87,7 +87,26 @@ function M.menu_picker(items, on_confirm, opts)
     confirm = confirm,
   }
 
-  require("snacks").picker.pick(opts.multi and multi_select(pick, on_confirm) or pick)
+  if opts.multi then
+    pick = multi_select(pick, on_confirm)
+  end
+
+  if opts.on_cancel then
+    local chose, choose = false, pick.confirm
+
+    pick.confirm = function(picker, item)
+      chose = item ~= nil
+      choose(picker, item)
+    end
+
+    pick.on_close = function()
+      if not chose then
+        vim.schedule(opts.on_cancel)
+      end
+    end
+  end
+
+  require("snacks").picker.pick(pick)
 end
 
 --- Menu of actions: the chosen one is run with `ctx`.
@@ -116,7 +135,7 @@ end
 ---@field filters? table[] each has a `name` and is passed to the source
 ---@field title string|fun(data: any): string|table a string gets the filter name appended
 ---@field layout table custom_layout opts, without the title
----@field keys? { [1]: string, desc: string, run: fun() }[] each closes the list, then runs
+---@field keys? { [1]: string, desc: string, run: fun(reopen: fun()) }[] each closes the list, then runs
 ---@field items fun(data: any): table[]
 ---@field format fun(item: table, picker: any): table
 ---@field multi? boolean hand on every selected item instead of the current one
@@ -187,7 +206,9 @@ function M.resource_list(spec)
 
         actions[name] = function(picker)
           picker:close()
-          vim.schedule(key.run)
+          vim.schedule(function()
+            key.run(again)
+          end)
         end
       end
 

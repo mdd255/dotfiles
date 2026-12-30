@@ -9,7 +9,7 @@ local M = {}
 
 local DIFFICULTY_HL = { Easy = "DiagnosticOk", Medium = "DiagnosticWarn", Hard = "DiagnosticError" }
 
-local function choose(title, entries, on_choice)
+local function choose(title, entries, on_choice, reopen)
   local items = {}
 
   for _, entry in ipairs(entries) do
@@ -18,26 +18,26 @@ local function choose(title, entries, on_choice)
 
   require("config.utils.picker").menu_picker(items, function(item)
     on_choice(item.value)
-  end, { title = title })
+  end, { title = title, on_cancel = reopen })
 end
 
 --- Make one change to the saved filters, then show what they match.
-local function apply(change, value)
+local function apply(change, value, reopen)
   change(value)
-  M.open()
+  reopen()
 end
 
-local function pick_skill(state)
+local function pick_skill(state, reopen)
   catalogue.choices.load(function(choices)
     local entries = { { "All", false } }
 
     choose("Skill", vim.list_extend(entries, choices.skills), function(value)
-      apply(catalogue.set_skill, value)
-    end)
-  end, state.track)
+      apply(catalogue.set_skill, value, reopen)
+    end, reopen)
+  end, state.track, reopen)
 end
 
-local function filter_form(state)
+local function filter_form(state, reopen)
   -- what a filter the site does not fix offers
   local sources = {
     subdomains = item_source.cached(catalogue.choices, function(choices)
@@ -63,26 +63,28 @@ local function filter_form(state)
     title = " HackerRank filters · " .. state.track .. " ",
     submit_label = "apply",
     fields = fields,
+    on_cancel = reopen,
     on_submit = function(data)
       local filters, err = catalogue.from_form(data, state.filters)
 
       if not filters then
-        return hackerrank.report(err)
+        hackerrank.report(err)
+        return reopen()
       end
 
-      apply(catalogue.set_filters, filters)
+      apply(catalogue.set_filters, filters, reopen)
     end,
   })
 end
 
-local function pick_track()
+local function pick_track(_, reopen)
   local entries = vim.tbl_map(function(track)
     return { track, track }
   end, hackerrank.config.tracks)
 
   choose("Track", entries, function(track)
-    apply(catalogue.set_track, track)
-  end)
+    apply(catalogue.set_track, track, reopen)
+  end, reopen)
 end
 
 local function title(track, filters, count)
@@ -116,8 +118,8 @@ for _, entry in ipairs({
   table.insert(keys, {
     key,
     desc = desc,
-    run = function()
-      run(catalogue.state())
+    run = function(reopen)
+      run(catalogue.state(), reopen)
     end,
   })
 end

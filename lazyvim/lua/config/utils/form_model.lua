@@ -363,10 +363,11 @@ function M.new(opts, view)
     end
 
     menu.close()
-    view.close()
+    -- queued before the close, so that whoever watches the close already finds it submitted
     vim.schedule(function()
       opts.on_submit(data)
     end)
+    view.close()
   end
 
   --- <CR>: accept, else go on, else submit. False where it should start a new line.
