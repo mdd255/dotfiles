@@ -5,12 +5,12 @@ local tab, counter
 
 --- A view opened in the current tab.
 function M.opened()
-  tab = vim.api.nvim_tabpage_get_number(0)
+  tab = vim.api.nvim_get_current_tabpage()
 end
 
 --- A view was laid out: it has a tab already, unless that was not heard of.
 function M.laid_out()
-  tab = tab or vim.api.nvim_tabpage_get_number(0)
+  tab = tab or vim.api.nvim_get_current_tabpage()
 end
 
 function M.closed()
@@ -58,7 +58,7 @@ end
 ---@param tabnr integer
 ---@return string? text what tab `tabnr` should say after its name
 function M.text(tabnr)
-  if counter and tab == tabnr then
+  if counter and tab and vim.api.nvim_tabpage_is_valid(tab) and vim.api.nvim_tabpage_get_number(tab) == tabnr then
     return counter
   end
 end
