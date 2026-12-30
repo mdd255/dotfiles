@@ -22,7 +22,11 @@ local changes = require("config.utils.change").new({}, { list = { { drop = note(
 
 local function run(succeeds, words)
   log, ok = {}, succeeds
-  changes.run("list", { "x" }, vim.tbl_extend("force", { after = note("after"), on_failure = note("failed") }, words or {}))
+  changes.run(
+    "list",
+    { "x" },
+    vim.tbl_extend("force", { after = note("after"), on_failure = note("failed") }, words or {})
+  )
   return log
 end
 

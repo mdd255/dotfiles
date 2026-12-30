@@ -202,15 +202,27 @@ local COMMIT_ACTIONS = {
       })
     end,
   },
-  { text = " Cherry-pick", hl = HL.warn, run = function(commit)
+  {
+    text = " Cherry-pick",
+    hl = HL.warn,
+    run = function(commit)
       cherry_pick(commit.repo, commit.hash)
-    end },
-  { text = " Revert", hl = HL.warn, run = function(commit)
+    end,
+  },
+  {
+    text = " Revert",
+    hl = HL.warn,
+    run = function(commit)
       revert(commit.repo, commit.hash)
-    end },
-  { text = "󰑓 Reset --hard here", hl = HL.err, run = function(commit)
+    end,
+  },
+  {
+    text = "󰑓 Reset --hard here",
+    hl = HL.err,
+    run = function(commit)
       reset_hard(commit.repo, commit.hash)
-    end },
+    end,
+  },
 }
 
 ---@param on_confirm fun(repo: table, hash: string)

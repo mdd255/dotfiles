@@ -5,9 +5,12 @@ local answer, log = "new", {}
 local confirmed, menu = {}, nil
 
 local function note(...)
-  log[#log + 1] = table.concat(vim.tbl_map(function(v)
-    return v == nil and "-" or tostring(v)
-  end, { ... }), " | ")
+  log[#log + 1] = table.concat(
+    vim.tbl_map(function(v)
+      return v == nil and "-" or tostring(v)
+    end, { ... }),
+    " | "
+  )
 end
 
 local repo = {
@@ -55,7 +58,11 @@ package.loaded["config.utils.input"] = {
     reply(answer)
   end,
 }
-package.loaded["config.features.git.repo_gh"] = { resource = function() return {} end }
+package.loaded["config.features.git.repo_gh"] = {
+  resource = function()
+    return {}
+  end,
+}
 for _, name in ipairs({ "prs", "runs", "account", "reviewers", "pr_create" }) do
   package.loaded["config.features.git." .. name] = {}
 end
@@ -103,17 +110,32 @@ H.test("each PR action sends its command, and says so", function()
     ["Copy URL"] = "-",
     ["View diff"] = "local | gh pr checkout 5 |  |  |  | Failed to checkout for diff: ",
     ["Merge"] = remote("merge 5 --merge", "Merging #5 T...", "Merged: #5 T", "Failed to merge: "),
-    ["Merge squash"] = remote("merge 5 --squash", "Squash merging #5 T...", "Squash merged: #5 T", "Failed to squash merge: "),
+    ["Merge squash"] = remote(
+      "merge 5 --squash",
+      "Squash merging #5 T...",
+      "Squash merged: #5 T",
+      "Failed to squash merge: "
+    ),
     ["Approve"] = remote("review 5 --approve", "", "Approved: #5 T", "Failed to approve: "),
     ["Comment"] = remote("comment 5 --body new", "", "Comment added to: #5 T", "Failed to add comment: "),
     ["Edit title"] = remote("edit 5 --title new", "", "Title updated: #5 T", "Failed to update title: "),
     ["Edit body"] = remote("edit 5 --body new", "", "Body updated: #5 T", "Failed to update body: "),
-    ["Edit reviewers"] = remote("edit 5 --add-reviewer new", "", "Reviewers updated: #5 T", "Failed to update reviewers: "),
+    ["Edit reviewers"] = remote(
+      "edit 5 --add-reviewer new",
+      "",
+      "Reviewers updated: #5 T",
+      "Failed to update reviewers: "
+    ),
     ["Close PR"] = remote("close 5", "Closing #5 T...", "Closed: #5 T", "Failed to close: "),
     ["Convert to draft"] = remote("ready 5 --undo", "", "Converted to draft: #5 T", "Failed to convert to draft: "),
     ["Ready to review"] = remote("ready 5", "", "Marked ready for review: #5 T", "Failed to mark ready: "),
     ["View checks"] = "terminal | gh pr checks 5 --watch",
-    ["Request changes"] = remote("review 5 --request-changes --body new", "", "Requested changes: #5 T", "Failed to request changes: "),
+    ["Request changes"] = remote(
+      "review 5 --request-changes --body new",
+      "",
+      "Requested changes: #5 T",
+      "Failed to request changes: "
+    ),
     ["Add label"] = remote("edit 5 --add-label new", "", "Label(s) added: #5 T", "Failed to add label: "),
     ["Reopen"] = remote("reopen 5", "", "Reopened: #5 T", "Failed to reopen: "),
   }, did)
@@ -151,11 +173,23 @@ H.test("each run action sends its command, and dangerous ones ask first", functi
     did["re-run failed jobs"]
   )
   H.eq(
-    change("cancel 9", "Cancelling " .. label .. "...", "Cancelled: " .. label, "Failed to cancel: ", " 󰜺 Cancel run " .. label .. "?"),
+    change(
+      "cancel 9",
+      "Cancelling " .. label .. "...",
+      "Cancelled: " .. label,
+      "Failed to cancel: ",
+      " 󰜺 Cancel run " .. label .. "?"
+    ),
     did["cancel"]
   )
   H.eq(
-    change("delete 9", "Deleting " .. label .. "...", "Deleted: " .. label, "Failed to delete: ", " 󰧧 DELETE run " .. label .. "?"),
+    change(
+      "delete 9",
+      "Deleting " .. label .. "...",
+      "Deleted: " .. label,
+      "Failed to delete: ",
+      " 󰧧 DELETE run " .. label .. "?"
+    ),
     did["delete"]
   )
   H.eq("terminal | gh run view 9 --log", did["view log"])
