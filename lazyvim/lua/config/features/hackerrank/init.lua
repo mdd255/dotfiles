@@ -45,7 +45,7 @@ local function login()
 end
 
 -- in the order usage and completion show them
-local NAMES = { "login", "list", "run", "submit", "language", "account" }
+local NAMES = { "login", "list", "run", "test", "submit", "browse", "language", "account" }
 
 M.actions = {
   login = login,
@@ -55,8 +55,14 @@ M.actions = {
   run = function()
     require("config.features.hackerrank.judge").send("run")
   end,
+  test = function()
+    require("config.features.hackerrank.judge").custom()
+  end,
   submit = function()
     require("config.features.hackerrank.judge").send("submit")
+  end,
+  browse = function()
+    require("config.features.hackerrank.problem").browse()
   end,
   language = function()
     require("config.features.hackerrank.problem").switch_language()

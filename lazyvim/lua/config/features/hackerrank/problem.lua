@@ -1,4 +1,4 @@
--- A problem in its own tab: the statement on the left, the solution file on the right.
+-- A problem in its own tab: the solution file on the left, the statement on the right.
 local chrome = require("config.utils.chrome")
 local api = require("config.features.hackerrank.api")
 local hackerrank = require("config.features.hackerrank")
@@ -72,13 +72,15 @@ local function show_statement(model, in_current_window)
   if in_current_window then
     vim.api.nvim_win_set_buf(win, buf)
   else
-    win = vim.api.nvim_open_win(buf, false, { split = "left" })
+    win = vim.api.nvim_open_win(buf, false, { split = "right" })
   end
 
   -- local to this buffer, so another file shown in the window keeps its gutter
   local options = vim.wo[win][0]
   options.wrap = true
   options.linebreak = true
+  -- the cursor line keeps its markup hidden too
+  options.concealcursor = "nvic"
   options.foldcolumn = "0"
   chrome.bare(win)
 end
@@ -98,6 +100,21 @@ function M.open(item)
       show_statement(model)
     end
   end)
+end
+
+--- Opens this solution's problem page in the browser.
+function M.browse()
+  local context = solution.of(0)
+
+  if not context then
+    return hackerrank.notify("Not a HackerRank solution", vim.log.levels.WARN)
+  end
+
+  local _, err = vim.ui.open(require("config.features.hackerrank.api").problem_url(context.slug))
+
+  if err then
+    hackerrank.notify(err, vim.log.levels.ERROR)
+  end
 end
 
 --- Picks another language for the solution in this window.

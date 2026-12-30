@@ -32,6 +32,8 @@ function M.parse(model)
       expected = (model.expected_output or {})[i],
       actual = (model.stdout or {})[i],
       error = (model.stderr or {})[i],
+      -- what the code logged, which the judge keeps apart from its answer
+      log = (model.stdout_debug or {})[i],
     }
 
     failure = failure or (not case.ok and (case.message or "Failed")) or nil
@@ -160,6 +162,13 @@ function M.lines(parsed)
   lines[#lines + 1] = ""
   vim.list_extend(lines, M.grid(headers, rows))
 
+  for i, case in ipairs(parsed.cases) do
+    if (case.log or "") ~= "" then
+      lines[#lines + 1] = ""
+      block(lines, ("#%d Log"):format(i), case.log)
+    end
+  end
+
   -- what a cell has no room for: why a case failed, beyond a wrong answer
   for i, case in ipairs(parsed.cases) do
     local message = case.message ~= "Wrong Answer" and case.message or nil
@@ -178,8 +187,42 @@ function M.lines(parsed)
   return lines
 end
 
+--- What a finished run against custom input printed. There is nothing to pass or fail.
+---@return string[]
+function M.custom_lines(model)
+  local function first(value)
+    if type(value) == "table" then
+      return value[1]
+    end
+
+    return value
+  end
+
+  local parsed = M.parse(model)
+  local lines = { parsed.compile_error and "Compilation error" or "Finished" }
+  local message = first(model.testcase_message)
+
+  if parsed.compile_error then
+    lines[#lines + 1] = ""
+    block(lines, "Compiler", parsed.compile_error)
+    return lines
+  end
+
+  -- why it stopped, when it did not simply run to the end
+  if type(message) == "string" and message ~= "" and message ~= "Success" and message ~= "Wrong Answer" then
+    lines[1] = message
+  end
+
+  lines[#lines + 1] = ""
+  block(lines, "Log", first(model.stdout_debug))
+  block(lines, "Output", first(model.stdout))
+  block(lines, "Error", first(model.stderr))
+
+  return lines
+end
+
 local NS = vim.api.nvim_create_namespace("hackerrank_result")
-local GOOD = { Accepted = true, Passed = true }
+local GOOD = { Accepted = true, Passed = true, Finished = true }
 local BORDERS = { "┌", "┬", "┐", "├", "┼", "┤", "└", "┴", "┘", "─", "│" }
 
 local function mark(buf, row, from, to, group, priority)
@@ -246,7 +289,7 @@ function M.highlight(buf)
         -- everything right of the status column, under the borders' own colour
         mark(buf, row, line:find("│", #"│" + 1, true), #line, verdict, 100)
       end
-    elseif line:match("^#%d+ ") or line == "Compiler:" then
+    elseif line:match("^#%d+ ") or line == "Compiler:" or line == "Log:" then
       mark(buf, row, 1, #line, "DiagnosticWarn")
     end
   end

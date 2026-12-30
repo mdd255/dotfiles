@@ -7,6 +7,11 @@ local SITE = "https://www.hackerrank.com"
 local CONTEST = "/rest/contests/master"
 local AGENT = "Mozilla/5.0 (X11; Linux x86_64)"
 
+---@return string url  the problem's page on the site
+function M.problem_url(slug)
+  return ("%s/challenges/%s/problem"):format(SITE, slug)
+end
+
 M.session_path = vim.fn.stdpath("data") .. "/hackerrank/session"
 
 M.MESSAGES = {
