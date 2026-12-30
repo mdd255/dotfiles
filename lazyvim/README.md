@@ -45,7 +45,7 @@ t<key>                 # LSP commands (localleader is 't')
 │   │   └── ...                # Other modules
 │   └── plugins/               # Plugin configurations
 │       ├── lazyvim.lua        # LazyVim overrides
-│       ├── lsp-config.lua     # LSP servers (biome, lua_ls, etc.)
+│       ├── lsp-config.lua     # LSP servers (biome, clangd, etc.)
 │       ├── blink-cmp.lua      # Completion (with Supermaven AI)
 │       ├── snacks.lua         # UI framework (picker, terminal, etc.)
 │       ├── colorscheme.lua    # OneDarkPro + custom colors
@@ -130,7 +130,7 @@ marker lines; keep both.
 
 ### Language Support
 - **JavaScript/TypeScript**: Biome (formatter + linter), Supermaven AI completion
-- **Lua**: lua_ls, Stylua formatter
+- **Lua**: emmylua_ls, Stylua formatter
 - **Python**: pyright, python-lsp
 - **Rust**: rust-analyzer, Rustfmt
 - **SQL**: database autocompletion (dbab)

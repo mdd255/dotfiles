@@ -98,7 +98,14 @@ local pr_menu = record_actions.menu("remote", {
           reads_github = true,
           failed_label = "Failed to checkout for diff: ",
           after = function()
-            pr.repo.diff(pr.baseRefName .. "...HEAD")
+            -- the local base branch may be behind, or not there at all
+            pr.repo.change("local", { "git", "fetch", "origin", pr.baseRefName }, {
+              quiet = true,
+              failed_label = "Failed to fetch the base branch: ",
+              after = function()
+                pr.repo.diff("origin/" .. pr.baseRefName .. "...HEAD")
+              end,
+            })
           end,
         })
       end,
@@ -152,10 +159,10 @@ local pr_menu = record_actions.menu("remote", {
       failed = "Failed to update body: ",
     },
     {
-      text = " Edit reviewers",
+      text = " Add reviewers",
       hl = HL.ident,
       ask = function(pr, reply)
-        pr.repo.pick_reviewers("󰭖 Edit reviewers · " .. ("#" .. pr.id), reply)
+        pr.repo.pick_reviewers("󰭖 Add reviewers · " .. ("#" .. pr.id), reply)
       end,
       argv = pr_cmd("edit", "--add-reviewer"),
       success = "Reviewers updated: ",

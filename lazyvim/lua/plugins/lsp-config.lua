@@ -29,9 +29,6 @@ return {
         tailwindcss = {
           filetypes = { "typescriptreact", "javascriptreact" },
         },
-        lua_ls = {
-          cmd = { "lua-language-server", "--maxMemoryUsage=1024" },
-        },
         biome = {
           cmd = { "biome", "lsp-proxy", "--watcher-kind=none" },
           on_attach = disable_capabilities({ "definitionProvider" }),

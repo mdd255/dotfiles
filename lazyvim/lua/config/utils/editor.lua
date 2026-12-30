@@ -45,7 +45,8 @@ function M.term_cmd(argv, opts)
   end
 
   vim.cmd("tabnew")
-  vim.cmd("LualineRenameTab " .. cmd)
+  -- not the command of the same name, which quotes its argument badly
+  vim.fn.LualineRenameTab(cmd)
   -- not `:terminal`, which expands % and # in the command, quoted or not
   vim.fn.jobstart(cmd, {
     term = true,

@@ -43,24 +43,12 @@ end
 
 -- every match of the Vim `pattern` on `row`, as { from, to } with `to` on the last character
 function M.matches(row, pattern)
-  local line, found, stop = M.line_at(row), {}, 0
+  local line = M.line_at(row)
 
-  -- asking for the nth match keeps \< anchored to the whole line
-  for nth = 1, math.huge do
-    local match = vim.fn.matchstrpos(line, pattern, 0, nth)
-
-    if match[2] < 0 then
-      break
-    end
-
-    -- the nth match may start inside the one before it
-    if match[2] >= stop then
-      table.insert(found, { from = { row, match[2] }, to = { row, M.last_char(line, match[3]) } })
-      stop = match[3]
-    end
-  end
-
-  return found
+  -- one pass: asking for the nth match rescans the line each time, which stalls on a long one
+  return vim.tbl_map(function(match)
+    return { from = { row, match.byteidx }, to = { row, M.last_char(line, match.byteidx + #match.text) } }
+  end, vim.fn.matchstrlist({ line }, pattern))
 end
 
 return M

@@ -28,7 +28,7 @@ end
 function M.at(root, dir)
   dir = dir or root
 
-  local R = {}
+  local R = { root = root }
 
   --- exec.query in the repo, under git's own credentials.
   function R.query(argv, callback, opts)

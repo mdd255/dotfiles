@@ -50,7 +50,7 @@ local IMAGE_ACTIONS = {
     terminal = true,
     kind = "containers",
     argv = function(img)
-      return { "docker", "run", "-it", "--rm", image.ref(img), "bash" }
+      return { "docker", "run", "-it", "--rm", image.ref(img), "sh" }
     end,
   },
   { text = " run (detached)", hl = HL.ok, takes = "one", run = run_detached },
@@ -61,7 +61,8 @@ local IMAGE_ACTIONS = {
       return " 󰧧 Force-remove " .. #images .. " image(s)?"
     end,
     argv = function(img)
-      return { "docker", "rmi", "-f", img.ID }
+      -- not the id: that would remove every tag the image has
+      return { "docker", "rmi", "-f", image.ref(img) }
     end,
     info = function(img)
       return "Force removing " .. image.ref(img) .. "..."

@@ -382,8 +382,13 @@ function M.git_push(force)
   end)
 end
 
+-- messages of commits that failed, by repo, so that they need not be typed again
+local unsent = { commit = {}, amend = {} }
+
 function M.git_commit(amend)
   local repo = repository.here()
+  local kept = unsent[amend and "amend" or "commit"]
+  local amended -- the message of the commit being amended
 
   repo.head(function(branch)
     local function on_input(msg)
@@ -404,6 +409,12 @@ function M.git_commit(amend)
             info_label = "Committing...",
             success_label = "Committed successfully",
             failed_label = "Commit failed: ",
+            after = function()
+              kept[repo.root] = nil
+            end,
+            on_failure = function()
+              kept[repo.root] = { message = msg, amended = amended }
+            end,
           })
         end)
       end
@@ -417,10 +428,20 @@ function M.git_commit(amend)
           return
         end
 
+        amended = message
+        local failed = kept[repo.root]
+
+        -- not onto another commit than the one it was written for
+        if failed and failed.amended == message then
+          message = failed.message
+        end
+
         editor_input("  Amend commit — <C-CR> confirm ", vim.split(message, "\n", { plain = true }), on_input)
       end)
     else
-      custom_input("  Commit to " .. branch .. " ", {}, on_input)
+      local failed = kept[repo.root]
+
+      custom_input("  Commit to " .. branch .. " ", { default = failed and failed.message }, on_input)
     end
   end)
 end

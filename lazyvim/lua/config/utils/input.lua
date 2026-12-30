@@ -181,6 +181,9 @@ function M.editor_input(title, default_lines, callback, on_cancel)
       body = table.concat(lines, "\n")
     end
 
+    -- or the window underneath is left in insert mode
+    vim.cmd("stopinsert")
+
     if vim.api.nvim_win_is_valid(win) then
       pcall(vim.api.nvim_win_close, win, true) -- fails while WinClosed is already closing it
     end

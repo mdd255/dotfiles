@@ -107,10 +107,30 @@ function M.toggle_output()
   end
 end
 
+local LONG_RUNNING = { dev = true, start = true, serve = true, watch = true, preview = true }
+
+--- Whether the script is one that keeps running, going by its name (`dev`, `build:watch`) or `--watch`.
+local function keeps_running(script, args)
+  if args:find("--watch", 1, true) then
+    return true
+  end
+
+  return vim.iter(vim.split(script, "[:%-_]")):any(function(part)
+    return LONG_RUNNING[part] == true
+  end)
+end
+
 local function start(project, script, args)
   local title = project.manager .. " run " .. script
+  local cmd = run_cmd(project.manager, script, args)
 
-  run_with_output(project.root, run_cmd(project.manager, script, args), title, run_label(script, args))
+  -- the output window only shows once the command has exited
+  if keeps_running(script, args) then
+    require("config.utils.editor").term_cmd(cmd, { cwd = project.root })
+    return
+  end
+
+  run_with_output(project.root, cmd, title, run_label(script, args))
 end
 
 --- Run a script and remember that it ran.
