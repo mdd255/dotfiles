@@ -150,10 +150,11 @@ local function update(show, on_done)
       return
     end
 
+    -- first: a summary that cannot be shown must not keep the lock
+    on_done()
+
     -- plugins first, whichever finishes first
     notify(summary.plugins .. "\n" .. summary.mason, has_failure and vim.log.levels.WARN or nil)
-
-    on_done()
   end
 
   local runner = require("lazy").update({ show = show })

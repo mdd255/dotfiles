@@ -95,13 +95,17 @@ function M.menu_picker(items, on_confirm, opts)
     local chose, choose = false, pick.confirm
 
     pick.confirm = function(picker, item)
-      chose = item ~= nil
+      -- marked items are a choice even with nothing under the cursor
+      chose = item ~= nil or (opts.multi and #picker:selected() > 0)
       choose(picker, item)
     end
 
     pick.on_close = function()
       if not chose then
-        vim.schedule(opts.on_cancel)
+        -- twice: snacks queues the teardown of its windows after this is called
+        vim.schedule(function()
+          vim.schedule(opts.on_cancel)
+        end)
       end
     end
   end
