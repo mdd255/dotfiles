@@ -37,7 +37,12 @@ end
 function M.open(visual)
   local win = vim.api.nvim_get_current_win()
   local buf = vim.api.nvim_get_current_buf()
-  local find = vim.fn.expand("<cword>")
+  --- `text` as a pattern that matches only itself.
+  local function literal(text)
+    return vim.fn.escape(text, [[\/.*$^~[]])
+  end
+
+  local find = literal(vim.fn.expand("<cword>"))
   local first, last
 
   if visual then
@@ -46,7 +51,7 @@ function M.open(visual)
     local region = vim.fn.getregion(vim.fn.getpos("v"), vim.fn.getpos("."), { type = mode })
 
     first, last = math.min(s, e), math.max(s, e)
-    find = #region == 1 and vim.fn.escape(region[1], [[\/.*$^~[]]) or ""
+    find = #region == 1 and literal(region[1]) or ""
     vim.cmd("normal! \27")
   end
 
