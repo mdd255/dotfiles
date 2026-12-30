@@ -4,6 +4,7 @@ local repo_gh = require("config.features.git.repo_gh")
 local repository = require("config.features.git.repo")
 local runs = require("config.features.git.runs")
 local run_view = require("config.features.git.run")
+local record_actions = require("config.features.git.record_actions")
 local HL = input.HL
 local custom_input = input.custom_input
 local context = require("config.features.git.context")
@@ -19,32 +20,33 @@ local RUN_FILTERS = {
   { name = "Failed", status = "failure" },
 }
 
-local function mutate_run(run, cmd, words)
-  run.repo.change("runs", cmd, words)
+--- `gh run <words...> <id>`
+local function run_cmd(...)
+  local words = { ... }
+
+  return function(run)
+    local argv = vim.list_extend({ "gh", "run" }, words)
+    argv[#argv + 1] = run.id
+    return argv
+  end
 end
 
-local RUN_ACTIONS = {
+local RUN_ACTIONS = record_actions("runs", {
   {
     text = "󰑓 re-run",
     hl = HL.ok,
-    run = function(run)
-      mutate_run(run, { "gh", "run", "rerun", run.id }, {
-        info_label = "Re-running " .. run.label .. "...",
-        success_label = "Re-run triggered: " .. run.label,
-        failed_label = "Failed to re-run: ",
-      })
-    end,
+    argv = run_cmd("rerun"),
+    info = "Re-running ",
+    success = "Re-run triggered: ",
+    failed = "Failed to re-run: ",
   },
   {
     text = "󰑓 re-run failed jobs",
     hl = HL.warn,
-    run = function(run)
-      mutate_run(run, { "gh", "run", "rerun", "--failed", run.id }, {
-        info_label = "Re-running failed jobs for " .. run.label .. "...",
-        success_label = "Re-run failed jobs triggered: " .. run.label,
-        failed_label = "Failed to re-run failed jobs: ",
-      })
-    end,
+    argv = run_cmd("rerun", "--failed"),
+    info = "Re-running failed jobs for ",
+    success = "Re-run failed jobs triggered: ",
+    failed = "Failed to re-run failed jobs: ",
   },
   {
     text = " view log",
@@ -116,28 +118,22 @@ local RUN_ACTIONS = {
   {
     text = "󰜺 cancel",
     hl = HL.err,
-    run = function(run)
-      mutate_run(run, { "gh", "run", "cancel", run.id }, {
-        confirm = " 󰜺 Cancel run " .. run.label .. "?",
-        info_label = "Cancelling " .. run.label .. "...",
-        success_label = "Cancelled: " .. run.label,
-        failed_label = "Failed to cancel: ",
-      })
-    end,
+    argv = run_cmd("cancel"),
+    confirm = " 󰜺 Cancel run %s?",
+    info = "Cancelling ",
+    success = "Cancelled: ",
+    failed = "Failed to cancel: ",
   },
   {
     text = " delete",
     hl = HL.err,
-    run = function(run)
-      mutate_run(run, { "gh", "run", "delete", run.id }, {
-        confirm = " 󰧧 DELETE run " .. run.label .. "?",
-        info_label = "Deleting " .. run.label .. "...",
-        success_label = "Deleted: " .. run.label,
-        failed_label = "Failed to delete: ",
-      })
-    end,
+    argv = run_cmd("delete"),
+    confirm = " 󰧧 DELETE run %s?",
+    info = "Deleting ",
+    success = "Deleted: ",
+    failed = "Failed to delete: ",
   },
-}
+})
 
 local open_actions_picker = pickers.resource_list({
   name = "runs",

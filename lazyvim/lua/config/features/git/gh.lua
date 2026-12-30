@@ -10,6 +10,7 @@ local pr_logic = require("config.features.git.pr")
 local account = require("config.features.git.account")
 local reviewers = require("config.features.git.reviewers")
 local pr_create = require("config.features.git.pr_create")
+local record_actions = require("config.features.git.record_actions")
 local notify_opts = require("config.features.git.context").notify_opts
 
 local M = {}
@@ -22,21 +23,42 @@ local PR_FILTERS = {
   { name = "Closed", search = "is:closed is:unmerged", state = "all" },
 }
 
-local function mutate_pr(pr, cmd, words)
-  pr.repo.change("remote", cmd, words)
+--- `gh pr <verb> <number> [flags] [answer]`
+local function pr_cmd(verb, ...)
+  local flags = { ... }
+
+  return function(pr, answer)
+    local argv = { "gh", "pr", verb, pr.id }
+    vim.list_extend(argv, flags)
+    argv[#argv + 1] = answer
+    return argv
+  end
 end
 
-local PR_ACTIONS = {
+--- Ask for one line, starting from the PR's `field`.
+local function line(prompt, field)
+  return function(pr, reply)
+    custom_input(prompt, field and { default = pr[field] } or {}, reply)
+  end
+end
+
+--- Ask for markdown, starting from the PR's `field`.
+local function editor(prompt, field)
+  return function(pr, reply)
+    local lines = field and vim.split(pr[field] or "", "\n", { plain = true }) or {}
+    editor_input(prompt, lines, reply)
+  end
+end
+
+local PR_ACTIONS = record_actions("remote", {
   {
     text = "󰿄 Checkout",
     hl = HL.ok,
-    run = function(pr)
-      pr.repo.change("local", { "gh", "pr", "checkout", pr.id }, {
-        info_label = "Checking out " .. pr.label .. "...",
-        success_label = "Checked out: " .. pr.label,
-        failed_label = "Failed to checkout: ",
-      })
-    end,
+    kind = "local",
+    argv = pr_cmd("checkout"),
+    info = "Checking out ",
+    success = "Checked out: ",
+    failed = "Failed to checkout: ",
   },
   {
     text = "󰊯 Open browser",
@@ -73,123 +95,82 @@ local PR_ACTIONS = {
   {
     text = " Merge",
     hl = HL.warn,
-    run = function(pr)
-      mutate_pr(pr, { "gh", "pr", "merge", pr.id, "--merge" }, {
-        info_label = "Merging " .. pr.label .. "...",
-        success_label = "Merged: " .. pr.label,
-        failed_label = "Failed to merge: ",
-      })
-    end,
+    argv = pr_cmd("merge", "--merge"),
+    info = "Merging ",
+    success = "Merged: ",
+    failed = "Failed to merge: ",
   },
   {
     text = " Merge squash",
     hl = HL.warn,
-    run = function(pr)
-      mutate_pr(pr, { "gh", "pr", "merge", pr.id, "--squash" }, {
-        info_label = "Squash merging " .. pr.label .. "...",
-        success_label = "Squash merged: " .. pr.label,
-        failed_label = "Failed to squash merge: ",
-      })
-    end,
+    argv = pr_cmd("merge", "--squash"),
+    info = "Squash merging ",
+    success = "Squash merged: ",
+    failed = "Failed to squash merge: ",
   },
   {
     text = " Approve",
     hl = HL.ok,
-    run = function(pr)
-      mutate_pr(pr, { "gh", "pr", "review", pr.id, "--approve" }, {
-        success_label = "Approved: " .. pr.label,
-        failed_label = "Failed to approve: ",
-      })
-    end,
+    argv = pr_cmd("review", "--approve"),
+    success = "Approved: ",
+    failed = "Failed to approve: ",
   },
   {
     text = " Comment",
     hl = HL.ident,
-    run = function(pr)
-      editor_input("  Comment — <C-CR> confirm ", {}, function(body)
-        if body == "" then
-          return
-        end
-        mutate_pr(pr, { "gh", "pr", "comment", pr.id, "--body", body }, {
-          success_label = "Comment added to: " .. pr.label,
-          failed_label = "Failed to add comment: ",
-        })
-      end)
-    end,
+    ask = editor("  Comment — <C-CR> confirm "),
+    argv = pr_cmd("comment", "--body"),
+    success = "Comment added to: ",
+    failed = "Failed to add comment: ",
   },
   {
     text = " Edit title",
     hl = HL.ident,
-    run = function(pr)
-      custom_input("  Edit title ", { default = pr.title }, function(title)
-        if not title or title == "" then
-          return
-        end
-        mutate_pr(pr, { "gh", "pr", "edit", pr.id, "--title", title }, {
-          success_label = "Title updated: " .. pr.label,
-          failed_label = "Failed to update title: ",
-        })
-      end)
-    end,
+    ask = line("  Edit title ", "title"),
+    argv = pr_cmd("edit", "--title"),
+    success = "Title updated: ",
+    failed = "Failed to update title: ",
   },
   {
     text = " Edit body",
     hl = HL.ident,
-    run = function(pr)
-      local default_lines = vim.split(pr.body or "", "\n", { plain = true })
-      editor_input("  PR Body — <C-CR> confirm ", default_lines, function(body)
-        mutate_pr(pr, { "gh", "pr", "edit", pr.id, "--body", body }, {
-          success_label = "Body updated: " .. pr.label,
-          failed_label = "Failed to update body: ",
-        })
-      end)
-    end,
+    ask = editor("  PR Body — <C-CR> confirm ", "body"),
+    allow_empty = true,
+    argv = pr_cmd("edit", "--body"),
+    success = "Body updated: ",
+    failed = "Failed to update body: ",
   },
   {
     text = " Edit reviewers",
     hl = HL.ident,
-    run = function(pr)
-      pr.repo.pick_reviewers("󰭖 Edit reviewers · " .. ("#" .. pr.id), function(reviewers)
-        if reviewers == "" then
-          return
-        end
-        mutate_pr(pr, { "gh", "pr", "edit", pr.id, "--add-reviewer", reviewers }, {
-          success_label = "Reviewers updated: " .. pr.label,
-          failed_label = "Failed to update reviewers: ",
-        })
-      end)
+    ask = function(pr, reply)
+      pr.repo.pick_reviewers("󰭖 Edit reviewers · " .. ("#" .. pr.id), reply)
     end,
+    argv = pr_cmd("edit", "--add-reviewer"),
+    success = "Reviewers updated: ",
+    failed = "Failed to update reviewers: ",
   },
   {
     text = " Close PR",
     hl = HL.err,
-    run = function(pr)
-      mutate_pr(pr, { "gh", "pr", "close", pr.id }, {
-        info_label = "Closing " .. pr.label .. "...",
-        success_label = "Closed: " .. pr.label,
-        failed_label = "Failed to close: ",
-      })
-    end,
+    argv = pr_cmd("close"),
+    info = "Closing ",
+    success = "Closed: ",
+    failed = "Failed to close: ",
   },
   {
     text = " Convert to draft",
     hl = HL.muted,
-    run = function(pr)
-      mutate_pr(pr, { "gh", "pr", "ready", pr.id, "--undo" }, {
-        success_label = "Converted to draft: " .. pr.label,
-        failed_label = "Failed to convert to draft: ",
-      })
-    end,
+    argv = pr_cmd("ready", "--undo"),
+    success = "Converted to draft: ",
+    failed = "Failed to convert to draft: ",
   },
   {
     text = " Ready to review",
     hl = HL.ok,
-    run = function(pr)
-      mutate_pr(pr, { "gh", "pr", "ready", pr.id }, {
-        success_label = "Marked ready for review: " .. pr.label,
-        failed_label = "Failed to mark ready: ",
-      })
-    end,
+    argv = pr_cmd("ready"),
+    success = "Marked ready for review: ",
+    failed = "Failed to mark ready: ",
   },
   {
     text = " View checks",
@@ -201,44 +182,27 @@ local PR_ACTIONS = {
   {
     text = " Request changes",
     hl = HL.err,
-    run = function(pr)
-      editor_input("  Request changes — <C-CR> confirm ", {}, function(body)
-        if body == "" then
-          return
-        end
-        mutate_pr(pr, { "gh", "pr", "review", pr.id, "--request-changes", "--body", body }, {
-          success_label = "Requested changes: " .. pr.label,
-          failed_label = "Failed to request changes: ",
-        })
-      end)
-    end,
+    ask = editor("  Request changes — <C-CR> confirm "),
+    argv = pr_cmd("review", "--request-changes", "--body"),
+    success = "Requested changes: ",
+    failed = "Failed to request changes: ",
   },
   {
     text = " Add label",
     hl = HL.ident,
-    run = function(pr)
-      custom_input("  Labels ", {}, function(lbl)
-        if not lbl or lbl == "" then
-          return
-        end
-        mutate_pr(pr, { "gh", "pr", "edit", pr.id, "--add-label", lbl }, {
-          success_label = "Label(s) added: " .. pr.label,
-          failed_label = "Failed to add label: ",
-        })
-      end)
-    end,
+    ask = line("  Labels "),
+    argv = pr_cmd("edit", "--add-label"),
+    success = "Label(s) added: ",
+    failed = "Failed to add label: ",
   },
   {
     text = "󰑓 Reopen",
     hl = HL.ok,
-    run = function(pr)
-      mutate_pr(pr, { "gh", "pr", "reopen", pr.id }, {
-        success_label = "Reopened: " .. pr.label,
-        failed_label = "Failed to reopen: ",
-      })
-    end,
+    argv = pr_cmd("reopen"),
+    success = "Reopened: ",
+    failed = "Failed to reopen: ",
   },
-}
+})
 
 local function show_pr_actions(pr_item)
   local pr = pr_item._pr
