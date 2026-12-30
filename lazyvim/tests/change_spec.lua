@@ -45,13 +45,13 @@ end
 
 H.test("a remote change makes PRs and runs stale", function()
   reset()
-  change("remote", { "gh" }, { cwd = "/r" })
+  change("remote", { "gh" }, {}, "/r")
   H.eq({ "prs /r", "runs /r" }, dropped)
 end)
 
 H.test("a run change makes only runs stale", function()
   reset()
-  change("runs", { "gh" }, { cwd = "/r" })
+  change("runs", { "gh" }, {}, "/r")
   H.eq({ "runs /r" }, dropped)
 end)
 
@@ -63,24 +63,21 @@ end)
 
 H.test("a change writes to GitHub unless it says it only reads", function()
   reset()
-  change("local", { "gh" }, { cwd = "/r", reads_github = true })
+  change("local", { "gh" }, { reads_github = true }, "/r")
   H.eq({ "read gh /r", "gh /r" }, ran)
   H.eq({}, dropped)
 
   -- what it makes stale says nothing about GitHub
   reset()
-  change("local", { "gh" }, { cwd = "/r" })
+  change("local", { "gh" }, {}, "/r")
   H.eq("write gh /r", ran[1])
 end)
 
-H.test("a push from a subdirectory makes the repo's data stale", function()
+H.test("a command may run below the repo whose data goes stale", function()
   reset()
-  local top = vim.fn.tempname()
-  vim.fn.mkdir(top .. "/.git", "p")
-  vim.fn.mkdir(top .. "/sub", "p")
-  change("remote", { "git", "push" }, { cwd = top .. "/sub" })
-  H.eq("git " .. top .. "/sub", ran[2])
-  H.eq({ "prs " .. top, "runs " .. top }, dropped)
+  change("remote", { "git", "push" }, { cwd = "/r/sub" }, "/r")
+  H.eq("git /r/sub", ran[2])
+  H.eq({ "prs /r", "runs /r" }, dropped)
 end)
 
 H.test("a refused GitHub change runs nothing, drops nothing and tells the caller", function()
@@ -90,29 +87,20 @@ H.test("a refused GitHub change runs nothing, drops nothing and tells the caller
     on_refused()
   end
   change("remote", { "gh" }, {
-    cwd = "/r",
     on_failure = function()
       failed = true
     end,
-  })
+  }, "/r")
   H.eq(true, failed)
   H.eq({ "write gh /r" }, ran)
   H.eq({}, dropped)
 end)
 
-H.test("a change stays in the repo it started in", function()
+H.test("a command runs at the root of its repo unless told otherwise", function()
   reset()
-  local later
-  allow = function(action)
-    later = action
-  end
-  change("remote", { "gh" }, {})
-  local root = require("config.cache").root()
-  vim.cmd.cd("/")
-  later()
-  H.flush()
-  H.eq("gh " .. root, ran[#ran])
-  H.eq({ "prs " .. root, "runs " .. root }, dropped)
+  change("remote", { "gh" }, {}, "/r")
+  H.eq("gh /r", ran[#ran])
+  H.eq({ "prs /r", "runs /r" }, dropped)
 end)
 
 H.done()

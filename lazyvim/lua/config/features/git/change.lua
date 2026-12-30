@@ -1,5 +1,4 @@
 -- Changes made from the git and GitHub pickers go through here: the kind says what each makes stale.
-local cache = require("config.cache")
 local changes = require("config.utils.change")
 local context = require("config.features.git.context")
 local repo_gh = require("config.features.git.repo_gh")
@@ -22,13 +21,11 @@ local M = {
 
 ---@param kind "remote"|"runs"|"local"
 ---@param cmd string[]
----@param words table as for the shared change module's `run`, plus `reads_github`: a `gh` command
+---@param words table as for the shared change module's `run`, where `cwd` is `root` unless stated, plus `reads_github`: a `gh` command
 --- is taken to change GitHub, and is refused under another account, unless it says it only reads
-local function run(_, kind, cmd, words)
+---@param root string the repo whose data goes stale
+local function run(_, kind, cmd, words, root)
   core.check(kind)
-
-  -- lists are cached by the top of the repo, and a command may run below it
-  local root = words.cwd and (vim.fs.root(words.cwd, ".git") or words.cwd) or cache.root()
 
   local with = vim.tbl_extend("keep", words, { cwd = root })
 

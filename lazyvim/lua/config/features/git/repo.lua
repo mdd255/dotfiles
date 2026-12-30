@@ -59,7 +59,8 @@ function M.at(root, dir)
 
   --- A change from a picker: `kind` says what it makes stale, see change.lua.
   function R.change(kind, cmd, words)
-    change(kind, cmd, vim.tbl_extend("error", words, { cwd = cmd[1] == "git" and dir or root }))
+    -- git runs where the flow was started, `gh` at the top of the repo
+    change(kind, cmd, vim.tbl_extend("error", words, { cwd = cmd[1] == "git" and dir or nil }), root)
   end
 
   --- Run a gh command that reads, under the repo account.
