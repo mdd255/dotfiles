@@ -101,11 +101,12 @@ package.loaded["config.features.git.context"] = {
     cb(world.head)
   end,
 }
-package.loaded["config.features.git.change"] = {
-  stale = function()
+package.loaded["config.features.git.prs"] = {
+  drop = function()
     world.dropped = world.dropped + 1
   end,
 }
+package.loaded["config.features.git.runs"] = { drop = function() end }
 
 package.loaded["config.features.git.repo_gh"] = {
   ensure = function(action)

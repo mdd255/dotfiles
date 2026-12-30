@@ -26,11 +26,6 @@ function M.at(root)
     exec.query(argv, vim.tbl_extend("force", opts or {}, { cwd = root }), callback)
   end
 
-  --- exec.exec_async in the repo.
-  function R.exec(argv, opts)
-    exec.exec_async(argv, vim.tbl_extend("force", opts, { cwd = root }))
-  end
-
   ---@param callback fun(branch: string) "" on a detached HEAD
   function R.head(callback)
     context.branch(callback, root)
@@ -81,11 +76,6 @@ function M.at(root)
   --- Run `action`, which changes GitHub, under the repo account.
   function R.ensure(action, on_refused)
     repo_gh.ensure(action, root, on_refused)
-  end
-
-  --- Forget what a change on GitHub has made stale.
-  function R.stale()
-    change.stale("remote", root)
   end
 
   return R

@@ -86,6 +86,21 @@ H.test("a GitHub change is refused with the account: nothing runs, nothing is dr
   H.eq({}, dropped)
 end)
 
+H.test("a refused GitHub change tells the caller it failed", function()
+  reset()
+  local failed = false
+  package.loaded["config.features.git.repo_gh"].ensure = function(_, _, on_refused)
+    on_refused()
+  end
+  change("remote", { "gh" }, {
+    cwd = "/r",
+    on_failure = function()
+      failed = true
+    end,
+  })
+  H.eq(true, failed)
+end)
+
 H.test("a GitHub change stays in the repo it started in", function()
   reset()
   local later

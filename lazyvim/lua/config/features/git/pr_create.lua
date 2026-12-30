@@ -127,14 +127,11 @@ local function push_if_needed(repo, head, on_pushed, on_failure)
       end
 
       local function push()
-        repo.exec({ "git", "push", "-v", "-u", "origin", head }, {
-          notify = notify_opts,
-          suppress_notify = true,
+        -- "remote": the lists are stale even if creating the PR then fails
+        repo.change("remote", { "git", "push", "-v", "-u", "origin", head }, {
+          quiet = true,
           failed_label = "Failed to push branch: ",
-          on_success = function()
-            repo.stale() -- stale even if creating the PR then fails
-            on_pushed()
-          end,
+          after = on_pushed,
           on_failure = on_failure,
         })
       end
@@ -178,14 +175,12 @@ end
 local function create_pr(repo, data, on_created)
   local args = create_args(data)
 
-  repo.exec(args, {
-    notify = notify_opts,
+  repo.change("remote", args, {
     success_label = "PR created successfully: ",
     failed_label = "Failed to create PR: ",
-    on_success = function()
+    after = function()
       hide_creating()
       vim.cmd("stopinsert")
-      repo.stale()
       on_created()
     end,
     on_failure = function()

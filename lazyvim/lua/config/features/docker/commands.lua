@@ -1,9 +1,7 @@
-local exec = require("config.utils.exec")
 local editor = require("config.utils.editor")
 local input = require("config.utils.input")
 local forms = require("config.utils.form")
 local pickers = require("config.utils.picker")
-local exec_async = exec.exec_async
 local term_cmd = editor.term_cmd
 local HL = input.HL
 local custom_input = input.custom_input
@@ -66,13 +64,11 @@ function M.docker_compose_up()
     local base_args = vim.list_extend({ "docker", "compose", "up" }, opt.args)
 
     if is_detached then
-      exec_async(base_args, {
-        notify = notify_opts,
+      change.run("both", base_args, {
         info_label = "Running docker compose up " .. table.concat(opt.args, " ") .. "...",
         success_label = "Compose up done",
         failed_label = "Compose up failed: ",
-        on_success = change.changed("both"),
-        on_failure = change.changed("both"), -- it may have got partway
+        stale_on_failure = true,
       })
     else
       change.terminal("both", base_args)
@@ -84,13 +80,11 @@ function M.docker_compose_down()
   show_compose_picker({ { "  Compose Down", "DiagnosticWarn" } }, COMPOSE_DOWN_OPTIONS, function(opt)
     local args = vim.list_extend({ "docker", "compose", "down" }, opt.args)
 
-    exec_async(args, {
-      notify = notify_opts,
+    change.run("containers", args, {
       info_label = "Running docker compose down " .. table.concat(opt.args, " ") .. "...",
       success_label = "Compose down done",
       failed_label = "Compose down failed: ",
-      on_success = change.changed("containers"),
-      on_failure = change.changed("containers"),
+      stale_on_failure = true,
     })
   end)
 end
