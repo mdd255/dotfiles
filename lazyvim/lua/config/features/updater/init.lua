@@ -121,11 +121,7 @@ local function section(label, updated, failed)
   return table.concat(lines, "\n")
 end
 
---- Update plugins and mason packages.
----@param opts? { show?: boolean, on_done?: fun() }  show: open the Lazy window (default true)
-function M.update_all(opts)
-  opts = opts or {}
-  local show = opts.show ~= false
+local function update(show, on_done)
   local pending = 2
   local summary = {}
   local has_failure = false
@@ -140,9 +136,7 @@ function M.update_all(opts)
     -- plugins first, whichever finishes first
     notify(summary.plugins .. "\n" .. summary.mason, has_failure and vim.log.levels.WARN or nil)
 
-    if opts.on_done then
-      opts.on_done()
-    end
+    on_done()
   end
 
   local runner = require("lazy").update({ show = show })
@@ -173,18 +167,29 @@ function M.update_all(opts)
   end)
 end
 
-local function run_if_due()
-  if os.time() - read_stamp() < INTERVAL_S or not acquire_lock() then
+--- Update plugins and mason packages, unless an update is already running. Counts as today's update.
+---@param opts? { show?: boolean }  show: open the Lazy window (default true)
+function M.update_all(opts)
+  vim.fn.mkdir(state_dir, "p")
+
+  if not acquire_lock() then
+    notify("An update is already running", vim.log.levels.WARN)
     return
   end
 
   -- stamp first: a failed or interrupted run waits for the next interval instead of retrying every hour
   write_stamp()
-  local ok, err = pcall(M.update_all, { show = false, on_done = release_lock })
+  local ok, err = pcall(update, not opts or opts.show ~= false, release_lock)
 
   if not ok then
     release_lock()
-    notify("Auto update failed: " .. tostring(err), vim.log.levels.ERROR)
+    notify("Update failed: " .. tostring(err), vim.log.levels.ERROR)
+  end
+end
+
+local function run_if_due()
+  if os.time() - read_stamp() >= INTERVAL_S then
+    M.update_all({ show = false })
   end
 end
 
