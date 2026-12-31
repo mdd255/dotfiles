@@ -25,8 +25,10 @@ end
 
 --- Each gives the command that compiles, if any, and the one that runs.
 local RUNNERS = {
-  -- bun, as the templates import types as values, which node refuses
-  typescript = interpreted("bun", "run"),
+  -- bun first, as the templates import types as values, which node refuses
+  typescript = function(path)
+    return nil, vim.fn.executable("bun") == 1 and { "bun", "run", path } or { "node", path }
+  end,
   javascript = interpreted("node"),
   python3 = interpreted("python3"),
   pypy3 = interpreted("python3"),
