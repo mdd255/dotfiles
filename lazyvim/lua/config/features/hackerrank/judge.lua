@@ -1,6 +1,8 @@
--- Takes the solution from a buffer, hands it to submission.lua and shows the verdict below.
+-- Takes the solution from a buffer, hands it to submission.lua, or to local_run.lua for typed input,
+-- and shows the verdict below.
 local chrome = require("config.utils.chrome")
 local hackerrank = require("config.features.hackerrank")
+local local_run = require("config.features.hackerrank.local_run")
 local result = require("config.features.hackerrank.result")
 local solution = require("config.features.hackerrank.solution")
 local submission = require("config.features.hackerrank.submission")
@@ -49,8 +51,18 @@ local function show(lines, verdict)
   end
 
   if vim.fn.bufwinid(output) == -1 then
-    -- the bottom of the screen, which is under the custom input when that is open
-    local win = vim.api.nvim_open_win(output, false, { split = "below", win = -1, height = 15 })
+    -- beside the custom input when that is open, else the bottom of the screen
+    local config = { split = "below", win = -1, height = 8 }
+
+    for _, entry in pairs(inputs) do
+      local beside = vim.api.nvim_buf_is_valid(entry.buf) and vim.fn.bufwinid(entry.buf) or -1
+
+      if beside ~= -1 then
+        config = { split = "right", win = beside }
+      end
+    end
+
+    local win = vim.api.nvim_open_win(output, false, config)
 
     -- a wrapped table stops being one
     vim.wo[win][0].wrap = false
@@ -58,19 +70,14 @@ local function show(lines, verdict)
   end
 end
 
----@param kind "run"|"submit"
----@param input? string  run against this instead of the sample tests
-function M.send(kind, buf, input)
-  buf = buf or vim.api.nvim_get_current_buf()
-
-  local problem = solution.of(buf)
-
-  if not problem then
+--- The solution of a buffer, saved and ready to go, or nil when it cannot go now.
+local function take(buf)
+  if not solution.of(buf) then
     return hackerrank.notify("Not a HackerRank solution", vim.log.levels.WARN)
   end
 
   -- asked before the buffer is saved
-  if submission.busy() then
+  if submission.busy() or local_run.busy() then
     return hackerrank.notify("A run or submission is already running", vim.log.levels.WARN)
   end
 
@@ -80,19 +87,47 @@ function M.send(kind, buf, input)
     return hackerrank.report(why)
   end
 
-  show({ (kind == "run" and "Running " or "Submitting ") .. request.slug .. "..." })
+  return request
+end
 
-  submission.send(kind, request.slug, request.lang, request.code, function(err, lines)
+local function answered(slug)
+  return function(err, lines)
     if err then
       hackerrank.report(err)
-      show({ request.slug .. ": no result" })
+      show({ slug .. ": no result" })
     else
       show(lines, true)
     end
-  end, input)
+  end
 end
 
---- Opens a buffer to type input in; <CR> there runs the solution against it.
+---@param kind "run"|"submit"
+function M.send(kind, buf)
+  local request = take(buf or vim.api.nvim_get_current_buf())
+
+  if not request then
+    return
+  end
+
+  show({ (kind == "run" and "Running " or "Submitting ") .. request.slug .. "..." })
+
+  submission.send(kind, request.slug, request.lang, request.code, answered(request.slug))
+end
+
+--- Runs the solution of a buffer against `input` on this machine.
+function M.try(buf, input)
+  local request = take(buf)
+
+  if not request then
+    return
+  end
+
+  show({ "Running " .. request.slug .. " locally..." })
+
+  local_run.run(request.lang, vim.api.nvim_buf_get_name(buf), input, answered(request.slug))
+end
+
+--- Opens a buffer to type input in; <CR> there runs the solution against it, locally.
 function M.custom()
   local source = vim.api.nvim_get_current_buf()
   local problem = solution.of(source)
@@ -132,7 +167,7 @@ function M.custom()
         return hackerrank.notify("The solution buffer is closed", vim.log.levels.WARN)
       end
 
-      M.send("run", entry.source, table.concat(vim.api.nvim_buf_get_lines(buf, 0, -1, false), "\n"))
+      M.try(entry.source, table.concat(vim.api.nvim_buf_get_lines(buf, 0, -1, false), "\n"))
     end, { buffer = buf, desc = "HackerRank run with this input" })
   end
 
@@ -145,11 +180,11 @@ function M.custom()
     return vim.api.nvim_set_current_win(win)
   end
 
-  -- the results give up their place, then come back under the input on the next run
+  -- the results give up their place, then come back beside the input on the next run
   close_output()
 
-  win = vim.api.nvim_open_win(entry.buf, true, { split = "below", win = -1, height = 4 })
-  -- the results opening under it must not stretch it
+  win = vim.api.nvim_open_win(entry.buf, true, { split = "below", win = -1, height = 8 })
+  -- the results opening beside it share this height, which must stay put
   vim.wo[win][0].winfixheight = true
   chrome.bare(win)
 end

@@ -17,8 +17,7 @@ end
 
 ---@param kind "run"|"submit"
 ---@param on_done fun(err?: string, lines?: string[]) called exactly once
----@param input? string  run against this instead of the sample tests
-function M.send(kind, slug, lang, code, on_done, input)
+function M.send(kind, slug, lang, code, on_done)
   if running then
     return on_done("A run or submission is already running")
   end
@@ -27,8 +26,7 @@ function M.send(kind, slug, lang, code, on_done, input)
   local body = { code = code, language = lang }
 
   if kind == "run" then
-    body.customtestcase = input ~= nil
-    body.custominput = input
+    body.customtestcase = false
   end
 
   -- `finished` belongs to this job: a late answer after a timeout is dropped
@@ -62,7 +60,7 @@ function M.send(kind, slug, lang, code, on_done, input)
       local parsed = result.parse(model)
 
       if parsed.done then
-        return finish(nil, input and result.custom_lines(model) or result.lines(parsed))
+        return finish(nil, result.lines(parsed))
       end
 
       vim.defer_fn(function()
